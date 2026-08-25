@@ -357,13 +357,6 @@ void greatest_set_test_suffix(const char *suffix);
 #define GREATEST_VA_ARGS
 #endif
 
-#if defined(_MSC_VER)
-#define strncat_s_else_insec(dest, destsz, src, count)                         \
-  strncpy_s(dest, destsz, src, _TRUNCATE)
-#else
-#define strncat_s_else_insec(dest, destsz, src, count) strncat(dest, src, count)
-#endif
-
 /**********
  * Macros *
  **********/
@@ -755,13 +748,19 @@ typedef enum greatest_test_res {
   static void greatest_buffer_test_name(const char *name) {                    \
     struct greatest_run_info *g = &greatest_info;                              \
     size_t len = strlen(name), size = sizeof(g->name_buf);                     \
+    size_t suffix_len = 0;                                                     \
     memset(g->name_buf, 0x00, size);                                           \
-                                                                               \
-    (void)strncat_s_else_insec(g->name_buf, size, name, size - 1);             \
+    if (len >= size) {                                                         \
+      len = size - 1;                                                          \
+    }                                                                          \
+    memcpy(g->name_buf, name, len);                                            \
     if (g->name_suffix && (len + 1 < size)) {                                  \
       g->name_buf[len] = '_';                                                  \
-      strncat_s_else_insec(&g->name_buf[len + 1], size - (len + 1),            \
-                           g->name_suffix, size - (len + 2));                  \
+      suffix_len = strlen(g->name_suffix);                                     \
+      if (len + 1 + suffix_len >= size) {                                      \
+        suffix_len = size - (len + 1) - 1;                                     \
+      }                                                                        \
+      memcpy(&g->name_buf[len + 1], g->name_suffix, suffix_len);               \
     }                                                                          \
   }                                                                            \
                                                                                \

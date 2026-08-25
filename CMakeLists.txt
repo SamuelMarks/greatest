@@ -32,6 +32,11 @@ if(GREATEST_ENABLE_LTO)
 endif()
 
 if (MSVC)
+    string(REGEX REPLACE "/W[0-4]" "" CMAKE_C_FLAGS "${CMAKE_C_FLAGS}")
+    string(REGEX REPLACE "/W[0-4]" "" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
+    string(REGEX REPLACE "-W[0-4]" "" CMAKE_C_FLAGS "${CMAKE_C_FLAGS}")
+    string(REGEX REPLACE "-W[0-4]" "" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
+
     if (GREATEST_USE_STATIC_CRT)
         set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
     else()
@@ -67,8 +72,8 @@ if (CMAKE_VERSION VERSION_GREATER_EQUAL "3.15")
     target_compile_options(
             "${PROJECT_NAME}_compiler_flags"
             INTERFACE
-            "$<${gcc_like}:$<BUILD_INTERFACE:-Wshadow;-Wformat=2;-Wall;-pedantic;-Wno-format-nonliteral;-Wno-unused-function;-Wno-long-long>>"
-            "$<${msvc}:$<BUILD_INTERFACE:-W3;-WX;-Zi;-permissive->>"
+            "$<${gcc_like}:$<BUILD_INTERFACE:-Wshadow;-Wformat=2;-Wall;-Wextra;-pedantic;-Werror>>"
+            "$<${msvc}:$<BUILD_INTERFACE:-W4;-WX;-Zi;-permissive->>"
     )
 endif (CMAKE_VERSION VERSION_GREATER_EQUAL "3.15")
 
@@ -112,7 +117,9 @@ endif (PROJECT_IS_TOP_LEVEL AND BUILD_TESTING)
 if (PROJECT_IS_TOP_LEVEL)
     include(GNUInstallDirs)
     
-    include(InstallRequiredSystemLibraries)
+    if (NOT CMAKE_CROSSCOMPILING)
+        include(InstallRequiredSystemLibraries)
+    endif()
     set(CPACK_BUNDLE_NAME "${PROJECT_NAME}")
     set(CPACK_PACKAGE_VENDOR "SamuelMarks")
     set(CPACK_PACKAGE_DESCRIPTION "A C testing library in 1 file. No dependencies, no dynamic allocation. ISC licensed.")
