@@ -10,8 +10,32 @@ option(GREATEST_USE_UNICODE "Use UNICODE charset" OFF)
 option(GREATEST_MULTI_THREADED "Use multi-threaded" ON)
 option(GREATEST_ENABLE_LTO "Enable Link-Time Optimization (LTO)" OFF)
 option(GREATEST_BUILD_SHARED_LIBS "Build shared libraries" OFF)
+option(GREATEST_BUILD_TESTING "Build tests" ON)
 
 set(GREATEST_MSVC_RTC "" CACHE STRING "MSVC Runtime Checks (/RTC1, /RTCs, /RTCu)")
+
+# Alias CDD_* variables from CI scripts
+if(DEFINED CDD_CHARSET AND CDD_CHARSET STREQUAL "UNICODE")
+    set(GREATEST_USE_UNICODE ON)
+elseif(DEFINED CDD_CHARSET AND CDD_CHARSET STREQUAL "ANSI")
+    set(GREATEST_USE_UNICODE OFF)
+endif()
+
+if(DEFINED CDD_THREADING AND CDD_THREADING)
+    set(GREATEST_MULTI_THREADED ON)
+elseif(DEFINED CDD_THREADING AND NOT CDD_THREADING)
+    set(GREATEST_MULTI_THREADED OFF)
+endif()
+
+if(DEFINED CDD_MSVC_RTC AND CDD_MSVC_RTC STREQUAL "OFF")
+    set(GREATEST_MSVC_RTC "")
+elseif(DEFINED CDD_MSVC_RTC AND NOT CDD_MSVC_RTC STREQUAL "OFF")
+    set(GREATEST_MSVC_RTC "/${CDD_MSVC_RTC}")
+endif()
+
+if(DEFINED CDD_DEPS)
+    message(STATUS "CDD_DEPS set to ${CDD_DEPS}")
+endif()
 
 #===============#
 # Compiler args #
@@ -105,10 +129,10 @@ configure_file(
 #=============#
 
 include(CTest)
-if (PROJECT_IS_TOP_LEVEL AND BUILD_TESTING)
+if (PROJECT_IS_TOP_LEVEL AND (BUILD_TESTING OR GREATEST_BUILD_TESTING))
     add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/contrib/cmake/example")
     add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/contrib/cmake/example_cpp")
-endif (PROJECT_IS_TOP_LEVEL AND BUILD_TESTING)
+endif (PROJECT_IS_TOP_LEVEL AND (BUILD_TESTING OR GREATEST_BUILD_TESTING))
 
 #=========#
 # Install #
