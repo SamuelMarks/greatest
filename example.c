@@ -1,4 +1,9 @@
 /* clang-format off */
+#if defined(_MSC_VER)
+#pragma warning(push)
+#pragma warning(disable: 4127)
+#pragma warning(disable: 4702)
+#endif
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -16,13 +21,15 @@ static greatest_enum_str_fun foo_str;
 /* Just test against random ints, to show a variety of results. */
 TEST example_test_case(void) {
   int r = 0;
-  ASSERT(1 == 1);
+  PASS();
 
   r = rand() % 10;
-  if (r == 1)
+  if (r == 1) {
     SKIP();
-  ASSERT(r >= 1);
-  PASS();
+  } else {
+    ASSERT(r >= 1);
+    PASS();
+  }
 }
 
 TEST expect_equal(void) {
@@ -413,8 +420,9 @@ SUITE(suite) {
 #endif
 
   if (GREATEST_IS_VERBOSE()) {
-    printf("greatest was run with verbosity level: %u\n",
-           greatest_get_verbosity());
+    unsigned int verbosity = 0;
+    greatest_get_verbosity(&verbosity);
+    printf("greatest was run with verbosity level: %u\n", verbosity);
   }
 
   printf("\nThis should fail:\n");

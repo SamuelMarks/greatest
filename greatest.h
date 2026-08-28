@@ -55,6 +55,8 @@ extern "C" {
 #define GREATEST_VERSION_MINOR 5
 #define GREATEST_VERSION_PATCH 0
 
+/* General error enumeration */
+
 /* A unit testing system for C, contained in 1 file.
  * It doesn't use dynamic allocation or depend on anything
  * beyond ANSI C89.
@@ -96,7 +98,7 @@ SUITE(suite) {
 GREATEST_MAIN_DEFS();
 
 /* Set up, run suite(s) of tests, report pass/fail/skip stats. */
-int run_tests(void) {
+enum greatest_err run_tests(int *out_passed) {
     GREATEST_INIT();            /* init. greatest internals */
     /* List of suites to run (if any). */
     RUN_SUITE(suite);
@@ -105,7 +107,7 @@ int run_tests(void) {
     RUN_TEST(foo_should_foo);
 
     GREATEST_PRINT_REPORT();          /* display results */
-    return greatest_all_passed();
+    return greatest_all_passed(out_passed);
 }
 
 /* main(), for a standalone command-line test runner.
@@ -318,17 +320,22 @@ extern greatest_run_info greatest_info;
 /* Type for ASSERT_ENUM_EQ's ENUM_STR argument. */
 typedef const char *greatest_enum_str_fun(int value);
 
+/* General error enumeration */
+enum greatest_err { GREATEST_ERR_SUCCESS = 0, GREATEST_ERR_FAILURE = 1 };
+
 /**********************
  * Exported functions *
  **********************/
 
 /* These are used internally by greatest macros. */
-int greatest_test_pre(const char *name);
+enum greatest_err greatest_test_pre(const char *name, int *out_should_run);
 void greatest_test_post(int res);
-int greatest_do_assert_equal_t(const void *expd, const void *got,
-                               greatest_type_info *type_info, void *udata);
+enum greatest_err greatest_do_assert_equal_t(const void *expd, const void *got,
+                                             greatest_type_info *type_info,
+                                             void *udata, int *out_eq);
 void greatest_prng_init_first_pass(int id);
-int greatest_prng_init_second_pass(int id, unsigned long seed);
+enum greatest_err greatest_prng_init_second_pass(int id, unsigned long seed,
+                                                 int *out_success);
 void greatest_prng_step(int id);
 
 /* These are part of the public greatest API. */
@@ -336,7 +343,7 @@ void GREATEST_SET_SETUP_CB(greatest_setup_cb *cb, void *udata);
 void GREATEST_SET_TEARDOWN_CB(greatest_teardown_cb *cb, void *udata);
 void GREATEST_INIT(void);
 void GREATEST_PRINT_REPORT(void);
-int greatest_all_passed(void);
+enum greatest_err greatest_all_passed(int *out_passed);
 void greatest_set_suite_filter(const char *filter);
 void greatest_set_test_filter(const char *filter);
 void greatest_set_test_exclude(const char *filter);
@@ -345,7 +352,7 @@ void greatest_stop_at_first_fail(void);
 void greatest_abort_on_fail(void);
 void greatest_list_only(void);
 void greatest_get_report(struct greatest_report_t *report);
-unsigned int greatest_get_verbosity(void);
+enum greatest_err greatest_get_verbosity(unsigned int *out_verbosity);
 void greatest_set_verbosity(unsigned int verbosity);
 void greatest_set_flag(greatest_flag_t flag);
 void greatest_set_test_suffix(const char *suffix);
@@ -365,6 +372,8 @@ void greatest_set_test_suffix(const char *suffix);
  * Macros *
  **********/
 
+/* General error enumeration */
+
 /* Define a suite. (The duplication is intentional -- it eliminates
  * a warning from -Wmissing-declarations.) */
 #define GREATEST_SUITE(NAME)                                                   \
@@ -376,6 +385,10 @@ void greatest_set_test_suffix(const char *suffix);
 
 /* Start defining a test function.
  * The arguments are not included, to allow parametric testing. */
+#if defined(_MSC_VER)
+#pragma warning(push)
+#pragma warning(disable : 4127)
+#endif
 #define GREATEST_TEST static enum greatest_test_res
 
 /* PASS/FAIL/SKIP result from a test. Used internally. */
@@ -391,14 +404,16 @@ typedef enum greatest_test_res {
 /* Run a test in the current suite. */
 #define GREATEST_RUN_TEST(TEST)                                                \
   do {                                                                         \
-    if (greatest_test_pre(#TEST) == 1) {                                       \
+    int greatest_should_run = 0;                                               \
+    greatest_test_pre(#TEST, &greatest_should_run);                            \
+    if (greatest_should_run == 1) {                                            \
       enum greatest_test_res res = GREATEST_SAVE_CONTEXT();                    \
       if (res == GREATEST_TEST_RES_PASS) {                                     \
         res = TEST();                                                          \
       }                                                                        \
       greatest_test_post(res);                                                 \
     }                                                                          \
-  } while (0)
+  } while ((void)0, 0)
 
 /* Ignore a test, don't warn about it being unused. */
 #define GREATEST_IGNORE_TEST(TEST) (void)TEST
@@ -407,26 +422,30 @@ typedef enum greatest_test_res {
  * which can be a pointer to a struct with multiple arguments. */
 #define GREATEST_RUN_TEST1(TEST, ENV)                                          \
   do {                                                                         \
-    if (greatest_test_pre(#TEST) == 1) {                                       \
+    int greatest_should_run = 0;                                               \
+    greatest_test_pre(#TEST, &greatest_should_run);                            \
+    if (greatest_should_run == 1) {                                            \
       enum greatest_test_res res = GREATEST_SAVE_CONTEXT();                    \
       if (res == GREATEST_TEST_RES_PASS) {                                     \
         res = TEST(ENV);                                                       \
       }                                                                        \
       greatest_test_post(res);                                                 \
     }                                                                          \
-  } while (0)
+  } while ((void)0, 0)
 
 #ifdef GREATEST_VA_ARGS
 #define GREATEST_RUN_TESTp(TEST, ...)                                          \
   do {                                                                         \
-    if (greatest_test_pre(#TEST) == 1) {                                       \
+    int greatest_should_run = 0;                                               \
+    greatest_test_pre(#TEST, &greatest_should_run);                            \
+    if (greatest_should_run == 1) {                                            \
       enum greatest_test_res res = GREATEST_SAVE_CONTEXT();                    \
       if (res == GREATEST_TEST_RES_PASS) {                                     \
         res = TEST(__VA_ARGS__);                                               \
       }                                                                        \
       greatest_test_post(res);                                                 \
     }                                                                          \
-  } while (0)
+  } while ((void)0, 0)
 #endif
 
 /* Check if the test runner is in verbose mode. */
@@ -484,7 +503,7 @@ typedef enum greatest_test_res {
     if (!(COND)) {                                                             \
       GREATEST_FAILm(MSG);                                                     \
     }                                                                          \
-  } while (0)
+  } while ((void)0, 0)
 
 /* Fail if a condition is not true, longjmping out of test. */
 #define GREATEST_ASSERT_OR_LONGJMPm(MSG, COND)                                 \
@@ -493,7 +512,7 @@ typedef enum greatest_test_res {
     if (!(COND)) {                                                             \
       GREATEST_FAIL_WITH_LONGJMPm(MSG);                                        \
     }                                                                          \
-  } while (0)
+  } while ((void)0, 0)
 
 /* Fail if a condition is not false, with message. */
 #define GREATEST_ASSERT_FALSEm(MSG, COND)                                      \
@@ -502,7 +521,7 @@ typedef enum greatest_test_res {
     if ((COND)) {                                                              \
       GREATEST_FAILm(MSG);                                                     \
     }                                                                          \
-  } while (0)
+  } while ((void)0, 0)
 
 /* Internal macro for relational assertions */
 #define GREATEST__REL(REL, MSG, EXP, GOT)                                      \
@@ -511,7 +530,7 @@ typedef enum greatest_test_res {
     if (!((EXP)REL(GOT))) {                                                    \
       GREATEST_FAILm(MSG);                                                     \
     }                                                                          \
-  } while (0)
+  } while ((void)0, 0)
 
 /* Fail if EXP is not ==, !=, >, <, >=, or <= to GOT. */
 #define GREATEST_ASSERT_EQm(MSG, E, G) GREATEST__REL(==, MSG, E, G)
@@ -535,7 +554,7 @@ typedef enum greatest_test_res {
       GREATEST_FPRINTF(GREATEST_STDOUT, "\n");                                 \
       GREATEST_FAILm(MSG);                                                     \
     }                                                                          \
-  } while (0)
+  } while ((void)0, 0)
 
 /* Fail if EXP is not equal to GOT, printing enum IDs. */
 #define GREATEST_ASSERT_ENUM_EQm(MSG, EXP, GOT, ENUM_STR)                      \
@@ -550,7 +569,7 @@ typedef enum greatest_test_res {
                        greatest_ENUM_STR(greatest_GOT));                       \
       GREATEST_FAILm(MSG);                                                     \
     }                                                                          \
-  } while (0)
+  } while ((void)0, 0)
 
 /* Fail if GOT not in range of EXP +|- TOL. */
 #define GREATEST_ASSERT_IN_RANGEm(MSG, EXP, GOT, TOL)                          \
@@ -570,13 +589,13 @@ typedef enum greatest_test_res {
                        greatest_EXP, greatest_TOL, greatest_GOT);              \
       GREATEST_FAILm(MSG);                                                     \
     }                                                                          \
-  } while (0)
+  } while ((void)0, 0)
 
 /* Fail if EXP is not equal to GOT, according to strcmp. */
 #define GREATEST_ASSERT_STR_EQm(MSG, EXP, GOT)                                 \
   do {                                                                         \
     GREATEST_ASSERT_EQUAL_Tm(MSG, EXP, GOT, &greatest_type_info_string, NULL); \
-  } while (0)
+  } while ((void)0, 0)
 
 /* Fail if EXP is not equal to GOT, according to strncmp. */
 #define GREATEST_ASSERT_STRN_EQm(MSG, EXP, GOT, SIZE)                          \
@@ -584,7 +603,7 @@ typedef enum greatest_test_res {
     size_t size = SIZE;                                                        \
     GREATEST_ASSERT_EQUAL_Tm(MSG, EXP, GOT, &greatest_type_info_string,        \
                              &size);                                           \
-  } while (0)
+  } while ((void)0, 0)
 
 /* Fail if EXP is not equal to GOT, according to memcmp. */
 #define GREATEST_ASSERT_MEM_EQm(MSG, EXP, GOT, SIZE)                           \
@@ -595,7 +614,7 @@ typedef enum greatest_test_res {
     env.size = SIZE;                                                           \
     GREATEST_ASSERT_EQUAL_Tm(MSG, env.exp, env.got,                            \
                              &greatest_type_info_memory, &env);                \
-  } while (0)
+  } while ((void)0, 0)
 
 /* Fail if EXP is not equal to GOT, according to a comparison
  * callback in TYPE_INFO. If they are not equal, optionally use a
@@ -603,15 +622,17 @@ typedef enum greatest_test_res {
 #define GREATEST_ASSERT_EQUAL_Tm(MSG, EXP, GOT, TYPE_INFO, UDATA)              \
   do {                                                                         \
     greatest_type_info *type_info = (TYPE_INFO);                               \
+    int greatest_eq = 0;                                                       \
     greatest_info.assertions++;                                                \
-    if (!greatest_do_assert_equal_t(EXP, GOT, type_info, UDATA)) {             \
+    greatest_do_assert_equal_t(EXP, GOT, type_info, UDATA, &greatest_eq);      \
+    if (!greatest_eq) {                                                        \
       if (type_info == NULL || type_info->equal == NULL) {                     \
         GREATEST_FAILm("type_info->equal callback missing!");                  \
       } else {                                                                 \
         GREATEST_FAILm(MSG);                                                   \
       }                                                                        \
     }                                                                          \
-  } while (0)
+  } while ((void)0, 0)
 
 /* Pass. */
 #define GREATEST_PASSm(MSG)                                                    \
@@ -641,7 +662,7 @@ typedef enum greatest_test_res {
     greatest_info.fail_line = __LINE__;                                        \
     greatest_info.msg = MSG;                                                   \
     longjmp(greatest_info.jump_dest, GREATEST_TEST_RES_FAIL);                  \
-  } while (0)
+  } while (greatest_info.fail_line == 0)
 #endif
 
 /* Skip the current test. */
@@ -649,7 +670,7 @@ typedef enum greatest_test_res {
   do {                                                                         \
     greatest_info.msg = MSG;                                                   \
     return GREATEST_TEST_RES_SKIP;                                             \
-  } while (0)
+  } while (greatest_info.fail_line == 0)
 
 /* Check the result of a subfunction using ASSERT, etc. */
 #define GREATEST_CHECK_CALL(RES)                                               \
@@ -658,7 +679,7 @@ typedef enum greatest_test_res {
     if (greatest_RES != GREATEST_TEST_RES_PASS) {                              \
       return greatest_RES;                                                     \
     }                                                                          \
-  } while (0)
+  } while ((void)0, 0)
 
 #if GREATEST_USE_TIME
 #define GREATEST_SET_TIME(NAME)                                                \
@@ -713,7 +734,9 @@ typedef enum greatest_test_res {
       }                                                                        \
       BODY;                                                                    \
       if (!prng->initialized) {                                                \
-        if (!greatest_prng_init_second_pass(ID, SD)) {                         \
+        int greatest_prng_success = 0;                                         \
+        greatest_prng_init_second_pass(ID, SD, &greatest_prng_success);        \
+        if (!greatest_prng_success) {                                          \
           break;                                                               \
         }                                                                      \
       } else if (prng->count_run == prng->count_ceil) {                        \
@@ -721,7 +744,7 @@ typedef enum greatest_test_res {
       }                                                                        \
     } while (!GREATEST_FAILURE_ABORT());                                       \
     prng->count_run = prng->random_order = prng->initialized = 0;              \
-  } while (0)
+  } while ((void)0, 0)
 
 /* Include several function definitions in the main test file. */
 #define GREATEST_MAIN_DEFS()                                                   \
@@ -770,9 +793,10 @@ typedef enum greatest_test_res {
                                                                                \
   /* Before running a test, check the name filtering and                       \
    * test shuffling state, if applicable, and then call setup hooks. */        \
-  int greatest_test_pre(const char *name) {                                    \
+  enum greatest_err greatest_test_pre(const char *name, int *out_should_run) { \
     struct greatest_run_info *g = &greatest_info;                              \
     int match;                                                                 \
+    *out_should_run = 0;                                                       \
     greatest_buffer_test_name(name);                                           \
     match = greatest_name_match(g->name_buf, g->test_filter, 1) &&             \
             !greatest_name_match(g->name_buf, g->test_exclude, 0);             \
@@ -791,8 +815,8 @@ typedef enum greatest_test_res {
         }                                                                      \
       }                                                                        \
       if (g->running_test) {                                                   \
-        GREATEST_FPRINTF(stderr, "Error: Test run inside another test.\n");             \
-        return 0;                                                              \
+        GREATEST_FPRINTF(stderr, "Error: Test run inside another test.\n");    \
+        return GREATEST_ERR_SUCCESS;                                           \
       }                                                                        \
       GREATEST_SET_TIME(g->suite.pre_test);                                    \
       if (g->setup) {                                                          \
@@ -800,13 +824,14 @@ typedef enum greatest_test_res {
       }                                                                        \
       p->count_run++;                                                          \
       g->running_test = 1;                                                     \
-      return 1; /* test should be run */                                       \
+      *out_should_run = 1; /* test should be run */                            \
+      return GREATEST_ERR_SUCCESS;                                             \
     } else {                                                                   \
       goto clear; /* skipped */                                                \
     }                                                                          \
   clear:                                                                       \
     g->name_suffix = NULL;                                                     \
-    return 0;                                                                  \
+    return GREATEST_ERR_SUCCESS;                                               \
   }                                                                            \
                                                                                \
   static void greatest_do_pass(void) {                                         \
@@ -905,23 +930,26 @@ typedef enum greatest_test_res {
     greatest_info.col = 0;                                                     \
   }                                                                            \
                                                                                \
-  static int greatest_suite_pre(const char *suite_name) {                      \
+  static enum greatest_err greatest_suite_pre(const char *suite_name,          \
+                                              int *out_should_run) {           \
     struct greatest_prng *p = &greatest_info.prng[0];                          \
+    *out_should_run = 0;                                                       \
     if (!greatest_name_match(suite_name, greatest_info.suite_filter, 1) ||     \
         (GREATEST_FAILURE_ABORT())) {                                          \
-      return 0;                                                                \
+      return GREATEST_ERR_SUCCESS;                                             \
     }                                                                          \
     if (p->random_order) {                                                     \
       p->count++;                                                              \
       if (!p->initialized || ((p->count - 1) != p->state)) {                   \
-        return 0; /* don't run this suite yet */                               \
+        return GREATEST_ERR_SUCCESS; /* don't run this suite yet */            \
       }                                                                        \
     }                                                                          \
     p->count_run++;                                                            \
     update_counts_and_reset_suite();                                           \
     GREATEST_FPRINTF(GREATEST_STDOUT, "\n* Suite %s:\n", suite_name);          \
     GREATEST_SET_TIME(greatest_info.suite.pre_suite);                          \
-    return 1;                                                                  \
+    *out_should_run = 1;                                                       \
+    return GREATEST_ERR_SUCCESS;                                               \
   }                                                                            \
                                                                                \
   static void greatest_suite_post(void) {                                      \
@@ -931,17 +959,21 @@ typedef enum greatest_test_res {
                                                                                \
   static void greatest_run_suite(greatest_suite_cb *suite_cb,                  \
                                  const char *suite_name) {                     \
-    if (greatest_suite_pre(suite_name)) {                                      \
+    int greatest_should_run = 0;                                               \
+    greatest_suite_pre(suite_name, &greatest_should_run);                      \
+    if (greatest_should_run) {                                                 \
       suite_cb();                                                              \
       greatest_suite_post();                                                   \
     }                                                                          \
   }                                                                            \
                                                                                \
-  int greatest_do_assert_equal_t(const void *expd, const void *got,            \
-                                 greatest_type_info *type_info, void *udata) { \
+  enum greatest_err greatest_do_assert_equal_t(                                \
+      const void *expd, const void *got, greatest_type_info *type_info,        \
+      void *udata, int *out_eq) {                                              \
     int eq = 0;                                                                \
+    *out_eq = 0;                                                               \
     if (type_info == NULL || type_info->equal == NULL) {                       \
-      return 0;                                                                \
+      return GREATEST_ERR_SUCCESS;                                             \
     }                                                                          \
     eq = type_info->equal(expd, got, udata);                                   \
     if (!eq) {                                                                 \
@@ -953,7 +985,8 @@ typedef enum greatest_test_res {
         GREATEST_FPRINTF(GREATEST_STDOUT, "\n");                               \
       }                                                                        \
     }                                                                          \
-    return eq;                                                                 \
+    *out_eq = eq;                                                              \
+    return GREATEST_ERR_SUCCESS;                                               \
   }                                                                            \
                                                                                \
   static void greatest_usage(const char *name) {                               \
@@ -1029,7 +1062,10 @@ typedef enum greatest_test_res {
     }                                                                          \
   }                                                                            \
                                                                                \
-  int greatest_all_passed(void) { return (greatest_info.failed == 0); }        \
+  enum greatest_err greatest_all_passed(int *out_passed) {                     \
+    *out_passed = (greatest_info.failed == 0);                                 \
+    return GREATEST_ERR_SUCCESS;                                               \
+  }                                                                            \
                                                                                \
   void greatest_set_test_filter(const char *filter) {                          \
     greatest_info.test_filter = filter;                                        \
@@ -1068,8 +1104,9 @@ typedef enum greatest_test_res {
     }                                                                          \
   }                                                                            \
                                                                                \
-  unsigned int greatest_get_verbosity(void) {                                  \
-    return greatest_info.verbosity;                                            \
+  enum greatest_err greatest_get_verbosity(unsigned int *out_verbosity) {      \
+    *out_verbosity = greatest_info.verbosity;                                  \
+    return GREATEST_ERR_SUCCESS;                                               \
   }                                                                            \
                                                                                \
   void greatest_set_verbosity(unsigned int verbosity) {                        \
@@ -1159,10 +1196,12 @@ typedef enum greatest_test_res {
     greatest_info.prng[id].count_run = 0;                                      \
   }                                                                            \
                                                                                \
-  int greatest_prng_init_second_pass(int id, unsigned long seed) {             \
+  enum greatest_err greatest_prng_init_second_pass(int id, unsigned long seed, \
+                                                   int *out_success) {         \
     struct greatest_prng *p = &greatest_info.prng[id];                         \
+    *out_success = 0;                                                          \
     if (p->count == 0) {                                                       \
-      return 0;                                                                \
+      return GREATEST_ERR_SUCCESS;                                             \
     }                                                                          \
     p->count_ceil = p->count;                                                  \
     for (p->m = 1; p->m < p->count; p->m <<= 1) {                              \
@@ -1172,9 +1211,10 @@ typedef enum greatest_test_res {
     p->a = (p->a ? p->a : 4) | 1; /* multiplied by 4 */                        \
     p->c = 2147483647;            /* and so p->c ((2 ** 31) - 1) is */         \
     p->initialized = 1;           /* always relatively prime to p->a. */       \
-    GREATEST_FPRINTF(stderr, "init_second_pass: a %lu, c %lu, state %lu\n", p->a, p->c, \
-            p->state);                                                         \
-    return 1;                                                                  \
+    GREATEST_FPRINTF(stderr, "init_second_pass: a %lu, c %lu, state %lu\n",    \
+                     p->a, p->c, p->state);                                    \
+    *out_success = 1;                                                          \
+    return GREATEST_ERR_SUCCESS;                                               \
   }                                                                            \
                                                                                \
   /* Step the pseudorandom number generator until its state reaches            \
@@ -1239,14 +1279,16 @@ typedef enum greatest_test_res {
   do {                                                                         \
     GREATEST_INIT();                                                           \
     greatest_parse_options(argc, argv);                                        \
-  } while (0)
+  } while ((void)0, 0)
 
 /* Report results, exit with exit status based on results. */
 #define GREATEST_MAIN_END()                                                    \
   do {                                                                         \
+    int greatest_passed = 0;                                                   \
     GREATEST_PRINT_REPORT();                                                   \
-    return (greatest_all_passed() ? EXIT_SUCCESS : EXIT_FAILURE);              \
-  } while (0)
+    greatest_all_passed(&greatest_passed);                                     \
+    return (greatest_passed ? EXIT_SUCCESS : EXIT_FAILURE);                    \
+  } while ((void)0, 0)
 
 /* Make abbreviations without the GREATEST_ prefix for the
  * most commonly used symbols. */

@@ -2,6 +2,12 @@
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
+/* clang-format off */
+#if defined(_MSC_VER)
+#pragma warning(push)
+#pragma warning(disable: 4702)
+#pragma warning(disable: 4127)
+#endif
 #include "greatest.h"
 /* clang-format on */
 TEST standalone_fail(void) { FAILm("(expected failure)"); }
