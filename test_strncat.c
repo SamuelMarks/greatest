@@ -1,8 +1,17 @@
+/**
+ * @file test_strncat.c
+ * @brief Test program verifying bounded string concatenation behavior.
+ */
+
 /* clang-format off */
 #include <stdio.h>
 #include <string.h>
 /* clang-format on */
 
+/**
+ * @brief Entry point for strncat test.
+ * @return 0 on success.
+ */
 int main(void) {
   char buf[8] = {0};
 #if defined(_MSC_VER)
@@ -16,6 +25,10 @@ int main(void) {
 #else
   strncat(&buf[7], "x", 1);
 #endif
+#if defined(_MSC_VER)
+  printf_s("%s\n", buf);
+#else
   printf("%s\n", buf);
+#endif
   return 0;
 }

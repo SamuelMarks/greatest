@@ -1,22 +1,43 @@
+/**
+ * @file example_shuffle.c
+ * @brief Example demonstrating pseudo-random shuffling of suites and tests.
+ */
+
+#if !defined(_WIN32) && !defined(_MSC_VER) && !defined(__APPLE__) &&           \
+    !defined(__WATCOMC__) && !defined(__DOS__) && !defined(MSDOS)
+#ifndef _DEFAULT_SOURCE
+/** @brief Internal test helper or definition. */
+#define _DEFAULT_SOURCE 1
+#endif
+#endif
+
 /* clang-format off */
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#if defined(_MSC_VER) || defined(__MINGW32__)
+#if defined(_MSC_VER) || defined(__MINGW32__) || defined(__WATCOMC__) || \
+    defined(__DOS__) || defined(MSDOS) || defined(_WIN32)
 #include <time.h>
 #else
-#include <err.h>
 #include <sys/time.h>
 #endif
 #include "greatest.h"
 /* clang-format on */
 
-#define TEST_COUNT 10
+#if defined(__DOS__) || defined(MSDOS)
+/** @brief Internal test helper or definition. */
+#define TEST_COUNT 32
+#else
+/** @brief Internal test helper or definition. */
+#define TEST_COUNT 1000
+#endif
 
-static char test_has_run[(TEST_COUNT / 8) + 1];
+/** @brief Internal test helper or definition. */
+static unsigned char test_has_run[(TEST_COUNT / 8) + 1];
 
+/** @brief Internal test helper or definition. */
 /* Don't bother complaining about tests not being run if listing tests
  * or name-based filtering means not all tests are being run. */
 static int running_all(void) {
@@ -29,24 +50,28 @@ static int running_all(void) {
   return 1;
 }
 
+/** @brief Internal test helper or definition. */
 static int check_run(unsigned int id) {
   size_t offset = id / 8;
   unsigned char bit = (unsigned char)(1U << (id & 0x07));
   return 0 != (test_has_run[offset] & bit);
 }
 
+/** @brief Internal test helper or definition. */
 static void set_run(unsigned int id) {
   size_t offset = id / 8;
   unsigned char bit = (unsigned char)(1U << (id & 0x07));
-  test_has_run[offset] |= bit;
+  test_has_run[offset] = (unsigned char)(test_has_run[offset] | bit);
 }
-
+/** @brief Internal test helper or definition. */
 static void reset_run(void) {
   memset(test_has_run, 0x00, sizeof(test_has_run));
 }
 
+/** @brief Internal test helper or definition. */
 static int print_flag = 0;
 
+/** @brief Internal test helper or definition. */
 TEST print_check_runs_and_pass(unsigned int id) {
   if (print_flag) {
     printf("running test %u\n", id);
@@ -60,41 +85,61 @@ TEST print_check_runs_and_pass(unsigned int id) {
   PASS();
 }
 
+/** @brief Internal test helper or definition. */
 TEST just_fail(void) { FAIL(); }
 
-#if defined(_MSC_VER) || defined(__MINGW32__)
+#if defined(_MSC_VER) || defined(__MINGW32__) || defined(__WATCOMC__) ||       \
+    defined(__DOS__) || defined(MSDOS) || defined(_WIN32)
+/** @brief Internal test helper or definition. */
 static unsigned int seed_of_time(void) {
+  /** @brief Internal test helper or definition. */
   static unsigned int counter = 1;
   unsigned int t = (unsigned int)(time(NULL) ^ clock());
   return t * counter++;
 }
 #else
+/** @brief Internal test helper or definition. */
 static unsigned int seed_of_time(void) {
+  /** @brief Internal test helper or definition. */
   static unsigned int counter = 1;
   struct timeval tv;
   if (0 != gettimeofday(&tv, NULL)) {
-    err(1, "gettimeofday");
+    perror("gettimeofday");
+    exit(EXIT_FAILURE);
   }
   return (unsigned int)(~(tv.tv_sec ^ tv.tv_usec) * counter++);
 }
 #endif
 
-static char suffix_buf[8];
+/** @brief Internal test helper or definition. */
+static char suffix_buf[16];
 
+/** @brief Internal test helper or definition. */
 static void set_suffix(unsigned int i) {
   /* Don't suffix with 0, just to mix in one without a suffix,
    * to test conditionally including a "_" separator. */
   if (i > 0) {
     /* Using `sprintf` here for building with `-std=c89`. */
 #if defined(_MSC_VER)
-    (void)sprintf_s(suffix_buf, sizeof(suffix_buf), "%d", i);
+    (void)sprintf_s(suffix_buf, sizeof(suffix_buf), GREATEST_ULONG_FMT,
+                    (unsigned long)i);
 #else
-    (void)sprintf(suffix_buf, "%d", i);
+    (void)sprintf(suffix_buf, GREATEST_ULONG_FMT, (unsigned long)i);
 #endif
     greatest_set_test_suffix(suffix_buf);
   }
 }
 
+/** @brief Helper macro to run and count a test. */
+#define COUNT_RUN(X)                                                           \
+  do {                                                                         \
+    if (count > X) {                                                           \
+      set_suffix(X);                                                           \
+      RUN_TEST1(print_check_runs_and_pass, X);                                 \
+    }                                                                          \
+  } while (GREATEST_WHILE_0)
+
+/** @brief Internal test helper or definition. */
 SUITE(suite1) {
   const unsigned int limit = TEST_COUNT;
   volatile unsigned int count;
@@ -106,13 +151,6 @@ SUITE(suite1) {
   for (count = 0; count < small_test_count; count++) {
     unsigned int seed = seed_of_time();
     fprintf(stderr, "count %u, seed %u\n", count, seed);
-#define COUNT_RUN(X)                                                           \
-  do {                                                                         \
-    if (count > X) {                                                           \
-      set_suffix(X);                                                           \
-      RUN_TEST1(print_check_runs_and_pass, X);                                 \
-    }                                                                          \
-  } while (0)
 
     SHUFFLE_TESTS(seed, {
       COUNT_RUN(0);
@@ -155,31 +193,37 @@ SUITE(suite1) {
   }
 }
 
+/** @brief Internal test helper or definition. */
 TEST just_print_and_pass(unsigned int id) {
   printf("running test from suite %u\n", id);
   PASS();
 }
 
-/* A few other single-function suites */
+/** @brief A few other single-function suites */
 SUITE(suite2) {
   set_suffix(2);
   RUN_TEST1(just_print_and_pass, 2);
 }
+/** @brief Internal test helper or definition. */
 SUITE(suite3) {
   set_suffix(3);
   RUN_TEST1(just_print_and_pass, 3);
 }
+/** @brief Internal test helper or definition. */
 SUITE(suite4) {
   set_suffix(4);
   RUN_TEST1(just_print_and_pass, 4);
 }
+/** @brief Internal test helper or definition. */
 SUITE(suite5) {
   set_suffix(5);
   RUN_TEST1(just_print_and_pass, 5);
 }
 
+/** @brief Internal test helper or definition. */
 SUITE(suite_failure) { RUN_TEST(just_fail); }
 
+/** @brief Internal test helper or definition. */
 SUITE(suite_shuffle_pass_and_failure) {
   SHUFFLE_TESTS(seed_of_time(), {
     set_suffix(1);
@@ -196,9 +240,11 @@ SUITE(suite_shuffle_pass_and_failure) {
   });
 }
 
-/* Add all the definitions that need to be in the test runner's main file. */
+/** @brief Add all the definitions that need to be in the test runner's main
+ * file. */
 GREATEST_MAIN_DEFS();
 
+/** @brief Internal test helper or definition. */
 int main(int argc, char **argv) {
   GREATEST_MAIN_BEGIN(); /* command-line arguments, initialization. */
 

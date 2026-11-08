@@ -1,4 +1,5 @@
 set(ORIG_PROJECT_SOURCE_DIR "${PROJECT_SOURCE_DIR}")
+set(ORIG_PROJECT_NAME "${PROJECT_NAME}")
 cmake_minimum_required(VERSION 3.11)
 project(greatest_cpp VERSION 1.5.0 LANGUAGES CXX)
 set(EXEC_NAME "${PROJECT_NAME}")
@@ -7,6 +8,8 @@ source_group("Header Files" FILES "${Header_Files}")
 
 set(Source_Files "${ORIG_PROJECT_SOURCE_DIR}/example_cpp.cpp")
 add_executable("${EXEC_NAME}" "${Source_Files}")
+
+target_link_libraries("${EXEC_NAME}" PRIVATE "${ORIG_PROJECT_NAME}_compiler_flags")
 
 include(GNUInstallDirs)
 target_include_directories(
