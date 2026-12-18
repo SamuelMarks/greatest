@@ -9,25 +9,27 @@
 #include <stdlib.h>
 #include "greatest.h"
 /* clang-format on */
-/** @brief Internal test helper or definition. */
+
+/**
+ * @brief Standalone passing test case.
+ * @return greatest_test_res status.
+ */
 TEST standalone_pass(void) { PASS(); }
 
-/** @brief Add all the definitions that need to be in the test runner's main
- * file. */
+/** @brief Instantiate greatest runner definitions. */
 GREATEST_MAIN_DEFS();
 
-/** @brief Internal test helper or definition. */
-int main(int argc, char **argv) {
+/**
+ * @brief Standalone entry point exercising greatest without CLI runner.
+ * @return 0 when all tests pass, 1 otherwise.
+ */
+int main(void) {
   struct greatest_report_t report;
-  (void)argc;
-  (void)argv;
 
-  /* Initialize greatest, but don't build the CLI test runner code. */
   GREATEST_INIT();
 
   RUN_TEST(standalone_pass);
 
-  /* Print report, but do not exit. */
   GREATEST_PRINTF("\nStandard report, as printed by greatest:\n");
   GREATEST_PRINT_REPORT();
 

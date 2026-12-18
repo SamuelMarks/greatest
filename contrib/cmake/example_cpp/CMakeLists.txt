@@ -1,23 +1,16 @@
-set(ORIG_PROJECT_SOURCE_DIR "${PROJECT_SOURCE_DIR}")
-set(ORIG_PROJECT_NAME "${PROJECT_NAME}")
-cmake_minimum_required(VERSION 3.11)
-project(greatest_cpp VERSION 1.5.0 LANGUAGES CXX)
-set(EXEC_NAME "${PROJECT_NAME}")
-set(Header_Files "${ORIG_PROJECT_SOURCE_DIR}/greatest.h")
-source_group("Header Files" FILES "${Header_Files}")
+enable_language(CXX)
 
-set(Source_Files "${ORIG_PROJECT_SOURCE_DIR}/example_cpp.cpp")
-add_executable("${EXEC_NAME}" "${Source_Files}")
+function(_greatest_add_cpp_test)
+    set(_target_name "${PROJECT_NAME}_cpp")
+    add_executable("${_target_name}")
+    target_sources("${_target_name}"
+            PRIVATE
+            "${PROJECT_SOURCE_DIR}/greatest.h"
+            "${PROJECT_SOURCE_DIR}/example_cpp.cpp"
+    )
+    greatest_configure_target("${_target_name}")
 
-target_link_libraries("${EXEC_NAME}" PRIVATE "${ORIG_PROJECT_NAME}_compiler_flags")
-
-include(GNUInstallDirs)
-target_include_directories(
-        "${EXEC_NAME}"
-        PUBLIC
-        "$<BUILD_INTERFACE:${ORIG_PROJECT_SOURCE_DIR}>"
-        "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>"
-)
-add_test(NAME "${EXEC_NAME}"
-        COMMAND "${EXEC_NAME}")
-set_tests_properties("${EXEC_NAME}" PROPERTIES WILL_FAIL TRUE)
+    add_test(NAME "${_target_name}" COMMAND "${_target_name}")
+    set_tests_properties("${_target_name}" PROPERTIES WILL_FAIL TRUE)
+endfunction()
+_greatest_add_cpp_test()

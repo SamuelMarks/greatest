@@ -4,18 +4,24 @@
  */
 
 /* clang-format off */
-/** @brief Make the buffer size VERY small, to check truncation */
+/** @brief Very small buffer capacity to exercise truncation boundaries. */
 #define GREATEST_TESTNAME_BUF_SIZE 8
 #include "greatest.h"
 /* clang-format on */
 
-/** @brief Internal test helper or definition. */
+/**
+ * @brief Short-named test case for suffix truncation checks.
+ * @return greatest_test_res status.
+ */
 TEST t(void) { PASS(); }
 
-/** @brief Internal test helper or definition. */
+/**
+ * @brief Long-named test case exceeding GREATEST_TESTNAME_BUF_SIZE.
+ * @return greatest_test_res status.
+ */
 TEST abcdefghijklmnopqrstuvwxyz(void) { PASS(); }
 
-/** @brief Internal test helper or definition. */
+/** @brief Suite exercising short and truncated test names and suffixes. */
 SUITE(suite) {
   size_t i;
   char buf[10];
@@ -31,10 +37,15 @@ SUITE(suite) {
   RUN_TEST(abcdefghijklmnopqrstuvwxyz);
 }
 
-/** @brief Internal test helper or definition. */
+/** @brief Instantiate greatest runner definitions. */
 GREATEST_MAIN_DEFS();
 
-/** @brief Internal test helper or definition. */
+/**
+ * @brief Entry point for name truncation verification suite.
+ * @param argc Command-line argument count.
+ * @param argv Command-line argument vector.
+ * @return 0 on success.
+ */
 int main(int argc, char **argv) {
   GREATEST_MAIN_BEGIN();
   RUN_SUITE(suite);

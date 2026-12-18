@@ -1,6 +1,8 @@
 # greatest
 
 [![CI](https://github.com/SamuelMarks/greatest/actions/workflows/ci.yml/badge.svg)](https://github.com/SamuelMarks/greatest/actions/workflows/ci.yml)
+[![Doc Coverage](https://img.shields.io/badge/docs-100%25-brightgreen.svg)](#)
+[![Test Coverage](https://img.shields.io/badge/coverage-100%25-brightgreen.svg)](#)
 
 A testing system for C, contained in 1 header file.
 

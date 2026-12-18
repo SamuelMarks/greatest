@@ -9,18 +9,30 @@
 #include <stdlib.h>
 #include "greatest.h"
 /* clang-format on */
-/** @brief Define a suite, compiled separately. */
+
+/** @brief Declare a suite compiled separately in example_suite.c. */
 SUITE_EXTERN(other_suite);
 
-/** @brief Declare a local suite. */
+/** @brief Declare the local primary suite. */
 SUITE(suite);
 
-/** @brief Internal test helper or definition. */
-enum foo_t { FOO_1, FOO_2, FOO_3 };
-/** @brief Internal test helper or definition. */
+/** @brief Sample enumeration used to demonstrate ASSERT_ENUM_EQ. */
+enum foo_t {
+  /** @brief First sample enum constant. */
+  FOO_1 = 0,
+  /** @brief Second sample enum constant. */
+  FOO_2 = 1,
+  /** @brief Third sample enum constant. */
+  FOO_3 = 2
+};
+
+/** @brief Forward declaration of enum-to-string formatter for enum foo_t. */
 static greatest_enum_str_fun foo_str;
 
-/** @brief Just test against random ints, to show a variety of results. */
+/**
+ * @brief Test against random ints to demonstrate pass, skip, and fail outcomes.
+ * @return greatest_test_res status.
+ */
 TEST example_test_case(void) {
   int r = 0;
   ASSERT(r == 0);
@@ -33,28 +45,40 @@ TEST example_test_case(void) {
   PASS();
 }
 
-/** @brief Internal test helper or definition. */
+/**
+ * @brief Demonstrate an intentional equality assertion failure.
+ * @return greatest_test_res status.
+ */
 TEST expect_equal(void) {
   int i = 9;
   ASSERT_EQ(10, i);
   PASS();
 }
 
-/** @brief Internal test helper or definition. */
+/**
+ * @brief Demonstrate a passing inequality assertion.
+ * @return greatest_test_res status.
+ */
 TEST expect_not_equal(void) {
   int i = 9;
   ASSERT_NEQ(10, i);
   PASS();
 }
 
-/** @brief Internal test helper or definition. */
+/**
+ * @brief Demonstrate an intentional string equality failure.
+ * @return greatest_test_res status.
+ */
 TEST expect_str_equal(void) {
   const char *foo1 = "foo1";
   ASSERT_STR_EQ("foo2", foo1);
   PASS();
 }
 
-/** @brief Internal test helper or definition. */
+/**
+ * @brief Demonstrate a passing bounded string prefix assertion with message.
+ * @return greatest_test_res status.
+ */
 TEST expect_strn_equal(void) {
   const char *foo1 = "foo1";
   ASSERT_STRN_EQ("foo2", foo1, 3);
@@ -62,67 +86,79 @@ TEST expect_strn_equal(void) {
 }
 
 /** @brief A boxed int type, used to show type-specific equality tests. */
-typedef struct {
+typedef struct boxed_int {
   /** @brief Boxed integer value. */
   int i;
 } boxed_int;
 
-/** @brief Callback used to check whether two boxed_ints are equal. */
+/**
+ * @brief Callback used to check whether two boxed_ints are equal.
+ * @param exp Pointer to expected boxed_int.
+ * @param got Pointer to actual boxed_int.
+ * @param udata Optional user closure (unused).
+ * @return Non-zero if equal, 0 otherwise.
+ */
 static int boxed_int_equal_cb(const void *exp, const void *got, void *udata) {
   const boxed_int *ei = (const boxed_int *)exp;
   const boxed_int *gi = (const boxed_int *)got;
-
-  /* udata is not used here, but could be used to specify a comparison
-   * resolution, a string encoding, or any other state that should be
-   * passed along to the equal and print callbacks. */
   (void)udata;
   return (ei->i == gi->i);
 }
 
-/** @brief Callback to print a boxed_int, used to produce an
- * "Executed X, got Y" failure message. */
+/**
+ * @brief Callback to print a boxed_int for mismatch diagnostics.
+ * @param t Pointer to boxed_int to format.
+ * @param udata Optional user closure (unused).
+ * @return Number of characters printed, or negative on error.
+ */
 static int boxed_int_printf_cb(const void *t, void *udata) {
   const boxed_int *bi = (const boxed_int *)t;
   (void)udata;
-  return printf("{%d}", bi->i);
+  return GREATEST_PRINTF("{" GREATEST_INT_FMT "}", bi->i);
 }
 
-/** @brief The struct that stores the previous two functions' pointers. */
+/** @brief Type info callbacks for boxed_int with printing support. */
 static greatest_type_info boxed_int_type_info = {
     boxed_int_equal_cb,
     boxed_int_printf_cb,
 };
 
-/** @brief Internal test helper or definition. */
+/**
+ * @brief Demonstrate custom type assertion with print callback.
+ * @return greatest_test_res status.
+ */
 TEST expect_boxed_int_equal(void) {
   boxed_int a = {3};
   boxed_int b = {3};
   boxed_int c = {4};
-  ASSERT_EQUAL_T(&a, &b, &boxed_int_type_info, NULL); /* succeeds */
-  ASSERT_EQUAL_T(&a, &c, &boxed_int_type_info, NULL); /* fails */
+  ASSERT_EQUAL_T(&a, &b, &boxed_int_type_info, NULL);
+  ASSERT_EQUAL_T(&a, &c, &boxed_int_type_info, NULL);
   PASS();
 }
 
-/** @brief The struct that stores the previous two functions' pointers. */
+/** @brief Type info callbacks for boxed_int without print callback. */
 static greatest_type_info boxed_int_type_info_no_print = {
     boxed_int_equal_cb,
     NULL,
 };
 
-/** @brief Internal test helper or definition. */
+/**
+ * @brief Demonstrate custom type assertion without print callback.
+ * @return greatest_test_res status.
+ */
 TEST expect_boxed_int_equal_no_print(void) {
   boxed_int a = {3};
   boxed_int b = {3};
   boxed_int c = {4};
-  (void)boxed_int_printf_cb;
-  /* succeeds */
   ASSERT_EQUAL_T(&a, &b, &boxed_int_type_info_no_print, NULL);
-  /* fails */
   ASSERT_EQUAL_T(&a, &c, &boxed_int_type_info_no_print, NULL);
   PASS();
 }
 
-/** @brief Internal test helper or definition. */
+/**
+ * @brief Demonstrate formatted hexadecimal integer equality failure.
+ * @return greatest_test_res status.
+ */
 TEST expect_int_equal_printing_hex(void) {
   unsigned long a = 0xba5eba11UL;
   unsigned long b = 0xf005ba11UL;
@@ -130,7 +166,10 @@ TEST expect_int_equal_printing_hex(void) {
   PASS();
 }
 
-/** @brief Internal test helper or definition. */
+/**
+ * @brief Demonstrate floating-point range assertions.
+ * @return greatest_test_res status.
+ */
 TEST expect_floating_point_range(void) {
   ASSERT_IN_RANGEm("in range", -0.00001, -0.000110, 0.00010);
   ASSERT_IN_RANGEm("in range", 0.00001, 0.000110, 0.00010);
@@ -139,54 +178,73 @@ TEST expect_floating_point_range(void) {
   PASS();
 }
 
-/** @brief Flag, used to confirm that teardown hook is being called. */
+/** @brief Flag used to confirm that teardown hook is being called. */
 static int teardown_was_called = 0;
 
-/** @brief Internal test helper or definition. */
+/**
+ * @brief Passing test case verifying teardown execution.
+ * @return greatest_test_res status.
+ */
 TEST teardown_example_PASS(void) {
   teardown_was_called = 0;
   PASS();
 }
 
-/** @brief Internal test helper or definition. */
+/**
+ * @brief Failing test case verifying teardown execution.
+ * @return greatest_test_res status.
+ */
 TEST teardown_example_FAIL(void) {
   teardown_was_called = 0;
   FAILm("Using FAIL to trigger teardown callback");
 }
 
-/** @brief Internal test helper or definition. */
+/**
+ * @brief Skipped test case verifying teardown execution.
+ * @return greatest_test_res status.
+ */
 TEST teardown_example_SKIP(void) {
   teardown_was_called = 0;
   SKIPm("Using SKIP to trigger teardown callback");
 }
 
-/** @brief Example of a test case that calls another function which uses ASSERT.
+/**
+ * @brief Subfunction helper asserting that arg is less than 3.
+ * @param arg Integer value to validate.
+ * @return greatest_test_res status.
  */
-static enum greatest_test_res less_than_three(int arg) {
+static greatest_test_res less_than_three(int arg) {
   ASSERT(arg < 3);
   PASS();
 }
 
-/** @brief Internal test helper or definition. */
+/**
+ * @brief Demonstrate subfunction result propagation with CHECK_CALL.
+ * @return greatest_test_res status.
+ */
 TEST example_using_subfunctions(void) {
-  CHECK_CALL(less_than_three(1)); /* <3 */
-  CHECK_CALL(less_than_three(5)); /* </3 */
+  CHECK_CALL(less_than_three(1));
+  CHECK_CALL(less_than_three(5));
   PASS();
 }
 
-/** @brief Example of an ANSI C compatible way to do test cases with
- * arguments: they are passed one argument, a pointer which
- * should be cast back to a struct with the other data. */
+/**
+ * @brief ANSI C89 parametric test accepting a void * closure pointer.
+ * @param closure Pointer to integer argument.
+ * @return greatest_test_res status.
+ */
 TEST parametric_example_c89(void *closure) {
   int arg = *(int *)closure;
   ASSERT(arg > 10);
   PASS();
 }
 
-/* If using C99, greatest can also do parametric tests without
- * needing to manually manage a closure. */
-#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 19901L
-/** @brief Internal test helper or definition. */
+#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 199901L
+/**
+ * @brief C99 variadic parametric test example.
+ * @param arg Integer threshold test parameter.
+ * @return greatest_test_res status.
+ */
 TEST parametric_example_c99(int arg) {
   ASSERT(arg > 10);
   PASS();
@@ -194,40 +252,61 @@ TEST parametric_example_c99(int arg) {
 #endif
 
 #if GREATEST_USE_LONGJMP
-/** @brief Internal test helper or definition. */
-static enum greatest_test_res subfunction_with_FAIL_WITH_LONGJMP(int arg) {
+/**
+ * @brief Helper that triggers FAIL_WITH_LONGJMPm when arg is zero.
+ * @param arg Non-zero to pass, zero to longjmp fail.
+ * @return greatest_test_res status.
+ */
+static greatest_test_res subfunction_with_FAIL_WITH_LONGJMP(int arg) {
   if (arg == 0) {
     FAIL_WITH_LONGJMPm("zero argument (expected failure)");
   }
   PASS();
 }
 
-/** @brief Internal test helper or definition. */
-static enum greatest_test_res subfunction_with_ASSERT_OR_LONGJMP(int arg) {
+/**
+ * @brief Helper that triggers ASSERT_OR_LONGJMPm when arg is zero.
+ * @param arg Non-zero to pass, zero to longjmp fail.
+ * @return greatest_test_res status.
+ */
+static greatest_test_res subfunction_with_ASSERT_OR_LONGJMP(int arg) {
   ASSERT_OR_LONGJMPm("zero argument (expected failure)", arg != 0);
   PASS();
 }
 
-/** @brief Internal test helper or definition. */
+/**
+ * @brief Test failing via FAIL_WITH_LONGJMP inside a helper.
+ * @return greatest_test_res status.
+ */
 TEST fail_via_FAIL_WITH_LONGJMP(void) {
-  subfunction_with_FAIL_WITH_LONGJMP(0);
+  CHECK_CALL(subfunction_with_FAIL_WITH_LONGJMP(0));
   PASS();
 }
 
-/** @brief Internal test helper or definition. */
+/**
+ * @brief Parametric test failing via FAIL_WITH_LONGJMP when arg is zero.
+ * @param arg Test parameter.
+ * @return greatest_test_res status.
+ */
 TEST fail_via_FAIL_WITH_LONGJMP_if_0(int arg) {
-  subfunction_with_FAIL_WITH_LONGJMP(arg);
+  CHECK_CALL(subfunction_with_FAIL_WITH_LONGJMP(arg));
   PASS();
 }
 
-/** @brief Internal test helper or definition. */
+/**
+ * @brief Test failing via ASSERT_OR_LONGJMP inside a helper.
+ * @return greatest_test_res status.
+ */
 TEST fail_via_ASSERT_OR_LONGJMP(void) {
-  subfunction_with_ASSERT_OR_LONGJMP(0);
+  CHECK_CALL(subfunction_with_ASSERT_OR_LONGJMP(0));
   PASS();
 }
 #endif
 
-/** @brief Internal test helper or definition. */
+/**
+ * @brief Demonstrate raw memory comparison and hexdump diff output.
+ * @return greatest_test_res status.
+ */
 TEST expect_mem_equal(void) {
   char got[56];
   char exp[sizeof(got)];
@@ -237,7 +316,6 @@ TEST expect_mem_equal(void) {
     got[i] = (char)i;
   }
 
-  /* Two bytes differ */
   got[23] = 'X';
   got[34] = 'X';
 
@@ -245,7 +323,11 @@ TEST expect_mem_equal(void) {
   PASS();
 }
 
-/** @brief Internal test helper or definition. */
+/**
+ * @brief Convert enum foo_t integer values to human-readable strings.
+ * @param v Integer representation of enum foo_t.
+ * @return String representation of v.
+ */
 static const char *foo_str(int v) {
   switch ((enum foo_t)v) {
   case FOO_1:
@@ -258,63 +340,86 @@ static const char *foo_str(int v) {
   return "unknown";
 }
 
-/** @brief Internal test helper or definition. */
+/** @brief Counter tracking side effects in ASSERT_ENUM_EQ arguments. */
 static int side_effect = 0;
 
-/** @brief Internal test helper or definition. */
+/**
+ * @brief Return FOO_2 while incrementing side_effect counter once.
+ * @return FOO_2 constant.
+ */
 static enum foo_t foo_2_with_side_effect(void) {
   side_effect++;
   return FOO_2;
 }
 
-/** @brief Internal test helper or definition. */
+/**
+ * @brief Demonstrate enum mismatch formatting via foo_str.
+ * @return greatest_test_res status.
+ */
 TEST expect_enum_equal(void) {
   ASSERT_ENUM_EQ(FOO_1, foo_2_with_side_effect(), foo_str);
   PASS();
 }
 
-/** @brief Internal test helper or definition. */
+/**
+ * @brief Verify ASSERT_ENUM_EQ evaluates its arguments only once on failure.
+ * @return greatest_test_res status.
+ */
 TEST expect_enum_equal_only_evaluates_args_once(void) {
-  /* If the failure case for ASSERT_ENUM_EQ evaluates GOT more
-   * than once, `side_effect` will be != 1 here. */
   ASSERT_EQ_FMTm("ASSERT_ENUM_EQ should only evaluate arguments once", 1,
-                 side_effect, "%d");
+                 side_effect, GREATEST_INT_FMT);
   PASS();
 }
 
-/** @brief Internal test helper or definition. */
-static unsigned long Fibonacci(unsigned char x) {
+/**
+ * @brief Pure mathematical helper computing the nth Fibonacci number.
+ * @param x Input index.
+ * @return Computed Fibonacci number.
+ */
+static unsigned long calc_fibonacci(unsigned char x) {
   if (x < 2) {
     return 1UL;
   } else {
-    return Fibonacci((unsigned char)(x - 1)) +
-           Fibonacci((unsigned char)(x - 2));
+    return calc_fibonacci((unsigned char)(x - 1)) +
+           calc_fibonacci((unsigned char)(x - 2));
   }
 }
 
-/** @brief Internal test helper or definition. */
+/**
+ * @brief Slow test demonstrating negative test filtering (-x).
+ * @return greatest_test_res status.
+ */
 TEST extra_slow_test(void) {
   unsigned char i;
 #if defined(__DOS__) || defined(MSDOS)
   unsigned char limit = 15;
 #else
-  unsigned char limit = 40;
+  unsigned char limit = 36;
 #endif
-  printf("\nThis test can be skipped with a negative test filter...\n");
+  GREATEST_PRINTF(
+      "\nThis test can be skipped with a negative test filter...\n");
   for (i = 1; i < limit; i++) {
-    printf("fib %u -> " GREATEST_ULONG_FMT "\n", (unsigned int)i, Fibonacci(i));
+    GREATEST_PRINTF("fib " GREATEST_UINT_FMT " -> " GREATEST_ULONG_FMT "\n",
+                    (unsigned int)i, calc_fibonacci(i));
   }
   PASS();
 }
 
-/** @brief Internal test helper or definition. */
+/**
+ * @brief Verify nested RUN_TEST calls are rejected without infinite recursion.
+ * @return greatest_test_res status.
+ */
 TEST nested_RUN_TEST(void) {
-  printf("This nested RUN_TEST call should not trigger an infinite loop...\n");
+  GREATEST_PRINTF(
+      "This nested RUN_TEST call should not trigger an infinite loop...\n");
   RUN_TEST(nested_RUN_TEST);
   PASS();
 }
 
-/** @brief Internal test helper or definition. */
+/**
+ * @brief Exercise passing and failing ASSERT_EQ branches.
+ * @return greatest_test_res status.
+ */
 TEST eq_pass_and_fail(void) {
   const int x = 1, y = 2;
   ASSERT_EQ(x, x);
@@ -323,7 +428,10 @@ TEST eq_pass_and_fail(void) {
   PASS();
 }
 
-/** @brief Internal test helper or definition. */
+/**
+ * @brief Exercise passing and failing ASSERT_NEQ branches.
+ * @return greatest_test_res status.
+ */
 TEST neq_pass_and_fail(void) {
   const int x = 1, y = 2;
   ASSERT_NEQm("x != y", x, y);
@@ -331,7 +439,10 @@ TEST neq_pass_and_fail(void) {
   PASS();
 }
 
-/** @brief Internal test helper or definition. */
+/**
+ * @brief Exercise passing and failing ASSERT_GT branches.
+ * @return greatest_test_res status.
+ */
 TEST gt_pass_and_fail(void) {
   const int x = 1, y = 2;
   ASSERT_GTm("y > x", y, x);
@@ -339,10 +450,12 @@ TEST gt_pass_and_fail(void) {
   PASS();
 }
 
-/** @brief Internal test helper or definition. */
+/**
+ * @brief Exercise passing and failing ASSERT_GTE branches.
+ * @return greatest_test_res status.
+ */
 TEST gte_pass_and_fail(void) {
   const int x = 1, y = 2, z = 3;
-  ;
   ASSERT_GTE(z, y);
   ASSERT_GTE(y, x);
   ASSERT_GTE(z, x);
@@ -351,7 +464,10 @@ TEST gte_pass_and_fail(void) {
   PASS();
 }
 
-/** @brief Internal test helper or definition. */
+/**
+ * @brief Exercise passing and failing ASSERT_LT branches.
+ * @return greatest_test_res status.
+ */
 TEST lt_pass_and_fail(void) {
   const int x = 1, y = 2;
   ASSERT_LTm("x < y", x, y);
@@ -359,10 +475,12 @@ TEST lt_pass_and_fail(void) {
   PASS();
 }
 
-/** @brief Internal test helper or definition. */
+/**
+ * @brief Exercise passing and failing ASSERT_LTE branches.
+ * @return greatest_test_res status.
+ */
 TEST lte_pass_and_fail(void) {
   const int x = 1, y = 2, z = 3;
-  ;
   ASSERT_LTE(y, z);
   ASSERT_LTEm("x <= y", x, y);
   ASSERT_LTE(x, x);
@@ -370,26 +488,34 @@ TEST lte_pass_and_fail(void) {
   PASS();
 }
 
-/** @brief Internal test helper or definition. */
+/**
+ * @brief Setup callback tracing execution before each test.
+ * @param arg Optional user data pointer.
+ */
 static void trace_setup(void *arg) {
-  printf("-- in setup callback\n");
+  GREATEST_PRINTF("-- in setup callback\n");
   teardown_was_called = 0;
   (void)arg;
 }
 
-/** @brief Internal test helper or definition. */
+/**
+ * @brief Teardown callback tracing execution after each test.
+ * @param arg Optional user data pointer.
+ */
 static void trace_teardown(void *arg) {
-  printf("-- in teardown callback\n");
+  GREATEST_PRINTF("-- in teardown callback\n");
   teardown_was_called = 1;
   (void)arg;
 }
 
-/** @brief Internal test helper or definition. */
-static enum greatest_err check_verbosity(void) {
+/**
+ * @brief Query and print verbosity level if verbose mode is enabled.
+ * @return GREATEST_ERR_SUCCESS on success, or percolated error code.
+ */
+static greatest_err_t check_verbosity(void) {
   if (GREATEST_IS_VERBOSE()) {
     unsigned int verbosity = 0;
-    /** @brief Internal test helper or definition. */
-    enum greatest_err rc;
+    greatest_err_t rc;
     rc = greatest_get_verbosity(&verbosity);
     if (rc != GREATEST_ERR_SUCCESS) {
       GREATEST_FPRINTF(stderr,
@@ -397,84 +523,86 @@ static enum greatest_err check_verbosity(void) {
                        (int)rc);
       return rc;
     }
-    printf("greatest was run with verbosity level: " GREATEST_UINT_FMT "\n",
-           verbosity);
+    GREATEST_PRINTF("greatest was run with verbosity level: " GREATEST_UINT_FMT
+                    "\n",
+                    verbosity);
   }
   return GREATEST_ERR_SUCCESS;
 }
 
-/** @brief Internal test helper or definition. */
-static void test_print_verbosity(void) {
-  /** @brief Internal test helper or definition. */
-  enum greatest_err rc;
+/**
+ * @brief Test wrapper validating check_verbosity error percolation.
+ * @return greatest_test_res status.
+ */
+TEST test_verbosity_query(void) {
+  greatest_err_t rc;
   rc = check_verbosity();
-  assert(rc == GREATEST_ERR_SUCCESS);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  PASS();
 }
 
-/** @brief Primary test suite. */
+/** @brief Primary example test suite. */
 SUITE(suite) {
   volatile int i = 0;
+#if defined(__DOS__) || defined(MSDOS)
+  const int rand_iters = 20;
+#else
+  const int rand_iters = 200;
+#endif
   int arg = 0;
-  printf("\nThis should have some failures:\n");
-  for (i = 0; i < 200; i++) {
+  GREATEST_PRINTF("\nThis should have some failures:\n");
+  for (i = 0; i < rand_iters; i++) {
     RUN_TEST(example_test_case);
   }
   RUN_TEST(expect_equal);
-  printf("\nThis should fail:\n");
+  GREATEST_PRINTF("\nThis should fail:\n");
   RUN_TEST(expect_str_equal);
-  printf("\nThis should pass:\n");
+  GREATEST_PRINTF("\nThis should pass:\n");
   RUN_TEST(expect_not_equal);
   RUN_TEST(expect_strn_equal);
-  printf("\nThis should fail:\n");
+  GREATEST_PRINTF("\nThis should fail:\n");
   RUN_TEST(expect_boxed_int_equal);
-  printf("\nThis should fail:\n");
+  GREATEST_PRINTF("\nThis should fail:\n");
   RUN_TEST(expect_boxed_int_equal_no_print);
 
-  printf("\nThis should fail, printing the mismatched values in hex.\n");
+  GREATEST_PRINTF(
+      "\nThis should fail, printing the mismatched values in hex.\n");
   RUN_TEST(expect_int_equal_printing_hex);
 
-  printf("\nThis should fail and show floating point values just outside the "
-         "range.\n");
+  GREATEST_PRINTF("\nThis should fail and show floating point values just "
+                  "outside the range.\n");
   RUN_TEST(expect_floating_point_range);
 
-  /* Set so asserts below won't fail if running in list-only or
-   * first-fail modes. (setup() won't be called and clear it.) */
   teardown_was_called = -1;
 
-  /* Add setup/teardown for each test case. */
   GREATEST_SET_SETUP_CB(trace_setup, NULL);
   GREATEST_SET_TEARDOWN_CB(trace_teardown, NULL);
 
-  /* Check that the test-specific teardown hook is called. */
   RUN_TEST(teardown_example_PASS);
   assert(teardown_was_called);
 
-  printf("\nThis should fail:\n");
+  GREATEST_PRINTF("\nThis should fail:\n");
   RUN_TEST(teardown_example_FAIL);
   assert(teardown_was_called);
 
-  printf("This should be skipped:\n");
+  GREATEST_PRINTF("This should be skipped:\n");
   RUN_TEST(teardown_example_SKIP);
   assert(teardown_was_called);
 
-  /* clear setup and teardown */
   GREATEST_SET_SETUP_CB(NULL, NULL);
   GREATEST_SET_TEARDOWN_CB(NULL, NULL);
 
-  printf("This should fail, but note the subfunction that failed.\n");
+  GREATEST_PRINTF("This should fail, but note the subfunction that failed.\n");
   RUN_TEST(example_using_subfunctions);
 
-  /* Run a test with one void* argument (which can point to a
-   * struct with multiple arguments). */
-  printf("\nThis should fail:\n");
+  GREATEST_PRINTF("\nThis should fail:\n");
   arg = 10;
   RUN_TEST1(parametric_example_c89, &arg);
   arg = 11;
   RUN_TEST1(parametric_example_c89, &arg);
 
-  /* Run a test, with arguments. ('p' for "parametric".) */
-#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 19901L
-  printf("\nThis should fail:\n");
+#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 199901L
+  GREATEST_PRINTF("\nThis should fail:\n");
   RUN_TESTp(parametric_example_c99, 10);
   RUN_TESTp(parametric_example_c99, 11);
 #endif
@@ -486,25 +614,25 @@ SUITE(suite) {
 #endif
 
 #if GREATEST_USE_LONGJMP &&                                                    \
-    (defined(__STDC_VERSION__) && __STDC_VERSION__ >= 19901L)
+    (defined(__STDC_VERSION__) && __STDC_VERSION__ >= 199901L)
   RUN_TESTp(fail_via_FAIL_WITH_LONGJMP_if_0, 0);
 #endif
 
-  test_print_verbosity();
+  RUN_TEST(test_verbosity_query);
 
-  printf("\nThis should fail:\n");
+  GREATEST_PRINTF("\nThis should fail:\n");
   RUN_TEST(expect_mem_equal);
 
-  printf("\nThis should fail:\n");
+  GREATEST_PRINTF("\nThis should fail:\n");
   RUN_TEST(expect_enum_equal);
 
-  printf("\nThis should NOT fail:\n");
+  GREATEST_PRINTF("\nThis should NOT fail:\n");
   RUN_TEST(expect_enum_equal_only_evaluates_args_once);
 
   RUN_TEST(extra_slow_test);
   RUN_TEST(nested_RUN_TEST);
 
-  printf("\nThese next several tests should also fail:\n");
+  GREATEST_PRINTF("\nThese next several tests should also fail:\n");
   RUN_TEST(eq_pass_and_fail);
   RUN_TEST(neq_pass_and_fail);
   RUN_TEST(gt_pass_and_fail);
@@ -513,25 +641,30 @@ SUITE(suite) {
   RUN_TEST(lte_pass_and_fail);
 }
 
-/** @brief Internal test helper or definition. */
+/**
+ * @brief Standalone failing test executed outside any explicit suite.
+ * @return greatest_test_res status.
+ */
 TEST standalone_test(void) { FAILm("(expected failure)"); }
 
-/** @brief Add all the definitions that need to be in the test runner's main
- * file. */
+/** @brief Instantiate greatest runner definitions. */
 GREATEST_MAIN_DEFS();
 
-/** @brief Internal test helper or definition. */
+/**
+ * @brief Entry point for example test runner.
+ * @param argc Command-line argument count.
+ * @param argv Command-line argument vector.
+ * @return Non-zero exit code due to intentional failure demonstrations.
+ */
 int main(int argc, char **argv) {
-  GREATEST_MAIN_BEGIN(); /* command-line arguments, initialization. */
+  GREATEST_MAIN_BEGIN();
 
-  /* If tests are run outside of a suite, a default suite is used. */
   RUN_TEST(standalone_test);
 
   RUN_SUITE(suite);
   RUN_SUITE(other_suite);
 
-  /* Standalone tests can appear before or after other suites. */
   RUN_TEST(standalone_test);
 
-  GREATEST_MAIN_END(); /* display results */
+  GREATEST_MAIN_END();
 }

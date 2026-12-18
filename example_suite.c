@@ -8,16 +8,23 @@
 #include <stdlib.h>
 #include "greatest.h"
 /* clang-format on */
-/** @brief Declare a local suite. */
+
+/** @brief Declare external suite other_suite. */
 SUITE(other_suite);
 
-/** @brief Internal test helper or definition. */
+/**
+ * @brief Passing test in external compilation unit.
+ * @return greatest_test_res status.
+ */
 TEST blah(void) { PASS(); }
 
-/** @brief Internal test helper or definition. */
+/**
+ * @brief Skipped placeholder test in external compilation unit.
+ * @return greatest_test_res status.
+ */
 TEST todo(void) { SKIPm("TODO"); }
 
-/** @brief Internal test helper or definition. */
+/** @brief Suite definition in separate compilation unit. */
 GREATEST_SUITE(other_suite) {
   RUN_TEST(blah);
   RUN_TEST(todo);

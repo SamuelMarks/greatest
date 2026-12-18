@@ -5,4 +5,12 @@
 /example_shuffle
 /example_trunc
 /example_cpp
+/build*
+/cmake-build-*
 *.o
+*.obj
+*.gcda
+*.gcno
+*.gcov
+*.dSYM/
+.DS_Store

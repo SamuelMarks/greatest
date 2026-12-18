@@ -6,29 +6,43 @@
 /* clang-format off */
 #include <stdio.h>
 #include <string.h>
+#include "greatest.h"
 /* clang-format on */
 
+/** @brief Instantiate greatest runner definitions. */
+GREATEST_MAIN_DEFS();
+
 /**
- * @brief Entry point for strncat test.
- * @return 0 on success.
+ * @brief Verify bounded string copy and single-byte concatenation.
+ * @return greatest_test_res status.
  */
-int main(void) {
-  char buf[8] = {0};
+TEST strncat_bounded_copy(void) {
+  char buf[16];
+  memset(buf, 0, sizeof(buf));
 #if defined(_MSC_VER)
-  strcpy_s(buf, sizeof(buf), "abcdef");
+  ASSERT_EQ(0, strcpy_s(buf, sizeof(buf), "abcdef"));
 #else
   strcpy(buf, "abcdef");
 #endif
   buf[6] = '_';
+  buf[7] = '\0';
 #if defined(_MSC_VER)
-  strncat_s(&buf[7], 1, "x", (size_t)-1);
+  ASSERT_EQ(0, strncat_s(buf, sizeof(buf), "xyz", 1));
 #else
-  strncat(&buf[7], "x", 1);
+  strncat(buf, "xyz", 1);
 #endif
-#if defined(_MSC_VER)
-  printf_s("%s\n", buf);
-#else
-  printf("%s\n", buf);
-#endif
-  return 0;
+  ASSERT_STR_EQ("abcdef_x", buf);
+  PASS();
+}
+
+/**
+ * @brief Entry point for strncat test.
+ * @param argc Command-line argument count.
+ * @param argv Command-line argument vector.
+ * @return 0 on success.
+ */
+int main(int argc, char **argv) {
+  GREATEST_MAIN_BEGIN();
+  RUN_TEST(strncat_bounded_copy);
+  GREATEST_MAIN_END();
 }

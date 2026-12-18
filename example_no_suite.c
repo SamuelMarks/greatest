@@ -9,26 +9,39 @@
 #include <stdlib.h>
 #include "greatest.h"
 /* clang-format on */
-/** @brief Internal test helper or definition. */
+
+/**
+ * @brief Standalone failing test case.
+ * @return greatest_test_res status.
+ */
 TEST standalone_fail(void) { FAILm("(expected failure)"); }
 
-/** @brief Internal test helper or definition. */
+/**
+ * @brief Standalone passing test case.
+ * @return greatest_test_res status.
+ */
 TEST standalone_pass(void) { PASS(); }
 
-/** @brief Internal test helper or definition. */
+/**
+ * @brief Standalone skipped test case.
+ * @return greatest_test_res status.
+ */
 TEST standalone_skip(void) { SKIPm("skipped"); }
 
-/** @brief Add all the definitions that need to be in the test runner's main
- * file. */
+/** @brief Instantiate greatest runner definitions. */
 GREATEST_MAIN_DEFS();
 
-/** @brief Internal test helper or definition. */
+/**
+ * @brief Entry point running standalone tests without a suite.
+ * @param argc Command-line argument count.
+ * @param argv Command-line argument vector.
+ * @return Non-zero exit code due to expected failure.
+ */
 int main(int argc, char **argv) {
-  GREATEST_MAIN_BEGIN(); /* command-line arguments, initialization. */
-  /* If tests are run outside of a suite, a default suite is used. */
+  GREATEST_MAIN_BEGIN();
   RUN_TEST(standalone_fail);
   RUN_TEST(standalone_pass);
   RUN_TEST(standalone_skip);
 
-  GREATEST_MAIN_END(); /* display results */
+  GREATEST_MAIN_END();
 }
