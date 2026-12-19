@@ -21,19 +21,36 @@ GREATEST_MAIN_DEFS();
 
 /**
  * @brief Standalone entry point exercising greatest without CLI runner.
- * @return 0 when all tests pass, 1 otherwise.
+ * @return 0 when all tests pass, non-zero otherwise.
  */
 int main(void) {
   struct greatest_report_t report;
+  greatest_err_t rc;
 
-  GREATEST_INIT();
+  rc = greatest_init();
+  if (rc != GREATEST_ERR_SUCCESS) {
+    GREATEST_FPRINTF(stderr, "greatest_init failed: " GREATEST_INT_FMT "\n",
+                     (int)rc);
+    return EXIT_FAILURE;
+  }
 
   RUN_TEST(standalone_pass);
 
   GREATEST_PRINTF("\nStandard report, as printed by greatest:\n");
-  GREATEST_PRINT_REPORT();
+  rc = greatest_print_report();
+  if (rc != GREATEST_ERR_SUCCESS) {
+    GREATEST_FPRINTF(stderr,
+                     "greatest_print_report failed: " GREATEST_INT_FMT "\n",
+                     (int)rc);
+    return EXIT_FAILURE;
+  }
 
-  greatest_get_report(&report);
+  rc = greatest_get_report(&report);
+  if (rc != GREATEST_ERR_SUCCESS) {
+    GREATEST_FPRINTF(
+        stderr, "greatest_get_report failed: " GREATEST_INT_FMT "\n", (int)rc);
+    return EXIT_FAILURE;
+  }
 
   GREATEST_PRINTF("\nCustom report:\n");
   GREATEST_PRINTF(
@@ -41,5 +58,5 @@ int main(void) {
       ", skip " GREATEST_UINT_FMT ", assertions " GREATEST_UINT_FMT "\n",
       report.passed, report.failed, report.skipped, report.assertions);
 
-  return report.failed > 0 ? 1 : 0;
+  return report.failed > 0U ? 1 : 0;
 }

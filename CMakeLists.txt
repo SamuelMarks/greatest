@@ -426,6 +426,17 @@ if (PROJECT_IS_TOP_LEVEL)
                 [[set(CTEST_CUSTOM_COVERAGE_EXCLUDE ".*tests/.*" ".*test_.*" ".*example.*" ".*CMakeFiles.*")]] "\n"
         )
         if (BUILD_TESTING OR GREATEST_BUILD_TESTING)
+            if (NOT CMAKE_CROSSCOMPILING)
+                add_custom_target("${PROJECT_NAME}_amalgamate"
+                        COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/amalgamate.cmake"
+                        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+                        COMMENT "Amalgamating include/greatest/*.h into greatest.h"
+                )
+                add_test(
+                        NAME "${PROJECT_NAME}_amalgamation_check"
+                        COMMAND "${CMAKE_COMMAND}" -DGREATEST_AMALGAMATE_CHECK=ON -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/amalgamate.cmake"
+                )
+            endif ()
             add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/contrib/cmake/example")
             if (NOT CMAKE_SYSTEM_NAME STREQUAL "DOS")
                 add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/contrib/cmake/example_cpp")

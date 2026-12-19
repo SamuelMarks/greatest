@@ -21,20 +21,31 @@ TEST t(void) { PASS(); }
  */
 TEST abcdefghijklmnopqrstuvwxyz(void) { PASS(); }
 
-/** @brief Suite exercising short and truncated test names and suffixes. */
+/**
+ * @brief Suite exercising short and truncated test names and suffixes.
+ * @return GREATEST_ERR_SUCCESS on success, or percolated error code.
+ */
 SUITE(suite) {
   size_t i;
   char buf[10];
+  greatest_err_t rc;
   memset(buf, 0x00, sizeof(buf));
   for (i = 0; i < sizeof(buf); i++) {
     if (i > 0) {
       buf[i - 1] = 'x';
     }
-    greatest_set_test_suffix(buf);
+    rc = greatest_set_test_suffix(buf);
+    if (rc != GREATEST_ERR_SUCCESS) {
+      GREATEST_FPRINTF(
+          stderr, "greatest_set_test_suffix failed: " GREATEST_INT_FMT "\n",
+          (int)rc);
+      return rc;
+    }
     RUN_TEST(t);
   }
 
   RUN_TEST(abcdefghijklmnopqrstuvwxyz);
+  return GREATEST_ERR_SUCCESS;
 }
 
 /** @brief Instantiate greatest runner definitions. */

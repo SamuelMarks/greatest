@@ -1,9 +1,27 @@
+/**
+ * @file config.h.in
+ * @brief CMake-configured version header template for greatest.
+ */
+
 #ifndef GREATEST_CONFIG_H
+/** @brief Header include guard for greatestConfig.h. */
 #define GREATEST_CONFIG_H
 
+#ifdef __cplusplus
+extern "C" {
+#endif /* __cplusplus */
+
+/** @brief Major version number of greatest. */
 #define GREATEST_VERSION_MAJOR @greatest_VERSION_MAJOR@
+/** @brief Minor version number of greatest. */
 #define GREATEST_VERSION_MINOR @greatest_VERSION_MINOR@
+/** @brief Patch version number of greatest. */
 #define GREATEST_VERSION_PATCH @greatest_VERSION_PATCH@
-#define GREATEST_VERSION       "@greatest_VERSION@"
+/** @brief Full semantic version string of greatest. */
+#define GREATEST_VERSION "@greatest_VERSION@"
+
+#ifdef __cplusplus
+}
+#endif /* __cplusplus */
 
 #endif /* !GREATEST_CONFIG_H */

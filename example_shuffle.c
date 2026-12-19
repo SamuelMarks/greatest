@@ -43,8 +43,8 @@ static unsigned char test_has_run[(TEST_COUNT / 8) + 1];
  * @return GREATEST_ERR_SUCCESS on success, or error code on invalid args.
  */
 static greatest_err_t check_run(unsigned int id, int *out_has_run) {
-  size_t offset = id / 8;
-  unsigned char bit = (unsigned char)(1U << (id & 0x07));
+  size_t offset = id / 8U;
+  unsigned char bit = (unsigned char)(1U << (id & 0x07U));
   if (out_has_run == NULL) {
     return GREATEST_ERR_NULL_ARG;
   }
@@ -58,18 +58,26 @@ static greatest_err_t check_run(unsigned int id, int *out_has_run) {
 /**
  * @brief Mark test ID as executed in test_has_run bitset.
  * @param id Zero-based test identifier.
+ * @return GREATEST_ERR_SUCCESS on success, or GREATEST_ERR_FAILURE if out of
+ * bounds.
  */
-static void set_run(unsigned int id) {
-  size_t offset = id / 8;
-  unsigned char bit = (unsigned char)(1U << (id & 0x07));
+static greatest_err_t set_run(unsigned int id) {
+  size_t offset = id / 8U;
+  unsigned char bit = (unsigned char)(1U << (id & 0x07U));
+  if (offset >= sizeof(test_has_run)) {
+    return GREATEST_ERR_FAILURE;
+  }
   test_has_run[offset] = (unsigned char)(test_has_run[offset] | bit);
+  return GREATEST_ERR_SUCCESS;
 }
 
 /**
  * @brief Clear the executed-test tracking bitset.
+ * @return GREATEST_ERR_SUCCESS.
  */
-static void reset_run(void) {
+static greatest_err_t reset_run(void) {
   memset(test_has_run, 0x00, sizeof(test_has_run));
+  return GREATEST_ERR_SUCCESS;
 }
 
 /** @brief Flag enabling per-test progress logging during small shuffle runs. */
@@ -93,7 +101,8 @@ TEST test_print_check_runs_and_pass(unsigned int id) {
                      "Error: Shuffling made test run multiple times!\n");
     FAILm("Shuffling made test run multiple times");
   } else {
-    set_run(id);
+    rc = set_run(id);
+    ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
   }
   PASS();
 }
@@ -150,8 +159,9 @@ static char suffix_buf[16];
  * @return GREATEST_ERR_SUCCESS on success, or GREATEST_ERR_FAILURE on error.
  */
 static greatest_err_t set_suffix(unsigned int i) {
-  if (i > 0) {
+  if (i > 0U) {
     int fmt_rc;
+    greatest_err_t rc;
 #if defined(_MSC_VER)
     fmt_rc = sprintf_s(suffix_buf, sizeof(suffix_buf), GREATEST_ULONG_FMT,
                        (unsigned long)i);
@@ -161,93 +171,124 @@ static greatest_err_t set_suffix(unsigned int i) {
     if (fmt_rc < 0) {
       return GREATEST_ERR_FAILURE;
     }
-    greatest_set_test_suffix(suffix_buf);
+    rc = greatest_set_test_suffix(suffix_buf);
+    if (rc != GREATEST_ERR_SUCCESS) {
+      return rc;
+    }
   }
   return GREATEST_ERR_SUCCESS;
 }
 
 /**
- * @brief Helper macro to conditionally suffix and run test X when count > X.
+ * @brief Helper macro to conditionally suffix and run test X when cur_count >
+ * X.
  * @param X Unsigned integer test index literal.
  */
 #define COUNT_RUN(X)                                                           \
   do {                                                                         \
-    if (count > (X)) {                                                         \
+    if (cur_count > (X)) {                                                     \
       greatest_err_t sfx_rc = set_suffix(X);                                   \
       if (sfx_rc != GREATEST_ERR_SUCCESS) {                                    \
         GREATEST_FPRINTF(stderr, "set_suffix failed: " GREATEST_INT_FMT "\n",  \
                          (int)sfx_rc);                                         \
-        exit(EXIT_FAILURE);                                                    \
+        return sfx_rc;                                                         \
       }                                                                        \
       RUN_TEST1(test_print_check_runs_and_pass, (X));                          \
     }                                                                          \
   } while (GREATEST_WHILE_0)
 
-/** @brief Suite exercising small and large shuffled test counts. */
+/**
+ * @brief Suite exercising small and large shuffled test counts.
+ * @return GREATEST_ERR_SUCCESS on success, or percolated error code.
+ */
 SUITE(suite1) {
   const unsigned int limit = TEST_COUNT;
   volatile unsigned int count;
-  const unsigned int small_test_count = 11;
-  volatile unsigned int i = 0;
+  const unsigned int small_test_count = 11U;
+  volatile unsigned int i = 0U;
+  greatest_err_t rc;
 
   print_flag = 1;
-  for (count = 0; count < small_test_count; count++) {
+  for (count = 0U; count < small_test_count; count++) {
+    unsigned int cur_count = count;
     SHUFFLE_TESTS(
         (unsigned int)((unsigned long)time(NULL) ^ (unsigned long)clock()) *
-            (count + 1U),
+            (cur_count + 1U),
         {
-          COUNT_RUN(0);
-          COUNT_RUN(1);
-          COUNT_RUN(2);
-          COUNT_RUN(3);
-          COUNT_RUN(4);
-          COUNT_RUN(5);
-          COUNT_RUN(6);
-          COUNT_RUN(7);
-          COUNT_RUN(8);
-          COUNT_RUN(9);
-          COUNT_RUN(10);
+          COUNT_RUN(0U);
+          COUNT_RUN(1U);
+          COUNT_RUN(2U);
+          COUNT_RUN(3U);
+          COUNT_RUN(4U);
+          COUNT_RUN(5U);
+          COUNT_RUN(6U);
+          COUNT_RUN(7U);
+          COUNT_RUN(8U);
+          COUNT_RUN(9U);
+          COUNT_RUN(10U);
         });
 
-    for (i = 0; i < count; i++) {
+    for (i = 0U; i < cur_count; i++) {
+      unsigned int idx = i;
+      int has_run = 0;
+      rc = check_run(idx, &has_run);
+      if (rc != GREATEST_ERR_SUCCESS) {
+        GREATEST_FPRINTF(stderr, "check_run failed: " GREATEST_INT_FMT "\n",
+                         (int)rc);
+        return rc;
+      }
       if (!GREATEST_LIST_ONLY() && greatest_info.test_filter == NULL &&
-          greatest_info.suite_filter == NULL &&
-          0 == (test_has_run[i / 8] & (unsigned char)(1U << (i & 0x07)))) {
-        GREATEST_FPRINTF(
-            stderr,
-            "Error: Test " GREATEST_UINT_FMT " got lost in the shuffle!\n", i);
-        exit(EXIT_FAILURE);
+          greatest_info.suite_filter == NULL && !has_run) {
+        GREATEST_FPRINTF(stderr,
+                         "Error: Test " GREATEST_UINT_FMT
+                         " got lost in the shuffle!\n",
+                         idx);
+        return GREATEST_ERR_FAILURE;
       }
     }
-    reset_run();
+    rc = reset_run();
+    if (rc != GREATEST_ERR_SUCCESS) {
+      GREATEST_FPRINTF(stderr, "reset_run failed: " GREATEST_INT_FMT "\n",
+                       (int)rc);
+      return rc;
+    }
   }
   print_flag = 0;
 
   SHUFFLE_TESTS(
       (unsigned int)((unsigned long)time(NULL) ^ (unsigned long)clock()) * 17U,
       {
-        for (i = 0; i < limit; i++) {
-          greatest_err_t sfx_rc = set_suffix(i);
+        for (i = 0U; i < limit; i++) {
+          unsigned int idx = i;
+          greatest_err_t sfx_rc = set_suffix(idx);
           if (sfx_rc != GREATEST_ERR_SUCCESS) {
             GREATEST_FPRINTF(stderr,
                              "set_suffix failed: " GREATEST_INT_FMT "\n",
                              (int)sfx_rc);
-            exit(EXIT_FAILURE);
+            return sfx_rc;
           }
-          RUN_TEST1(test_print_check_runs_and_pass, i);
+          RUN_TEST1(test_print_check_runs_and_pass, idx);
         }
       });
 
-  for (i = 0; i < limit; i++) {
+  for (i = 0U; i < limit; i++) {
+    unsigned int idx = i;
+    int has_run = 0;
+    rc = check_run(idx, &has_run);
+    if (rc != GREATEST_ERR_SUCCESS) {
+      GREATEST_FPRINTF(stderr, "check_run failed: " GREATEST_INT_FMT "\n",
+                       (int)rc);
+      return rc;
+    }
     if (!GREATEST_LIST_ONLY() && greatest_info.test_filter == NULL &&
-        greatest_info.suite_filter == NULL &&
-        0 == (test_has_run[i / 8] & (unsigned char)(1U << (i & 0x07)))) {
+        greatest_info.suite_filter == NULL && !has_run) {
       GREATEST_FPRINTF(
           stderr,
-          "Error: Test " GREATEST_UINT_FMT " got lost in the shuffle!\n", i);
-      exit(EXIT_FAILURE);
+          "Error: Test " GREATEST_UINT_FMT " got lost in the shuffle!\n", idx);
+      return GREATEST_ERR_FAILURE;
     }
   }
+  return GREATEST_ERR_SUCCESS;
 }
 #undef COUNT_RUN
 
@@ -261,51 +302,101 @@ TEST just_print_and_pass(unsigned int id) {
   PASS();
 }
 
-/** @brief Single-test suite #2 for suite shuffling verification. */
+/**
+ * @brief Single-test suite #2 for suite shuffling verification.
+ * @return GREATEST_ERR_SUCCESS on success, or percolated error code.
+ */
 SUITE(suite2) {
-  greatest_set_test_suffix("2");
-  RUN_TEST1(just_print_and_pass, 2);
+  greatest_err_t rc = greatest_set_test_suffix("2");
+  if (rc != GREATEST_ERR_SUCCESS) {
+    GREATEST_FPRINTF(stderr,
+                     "greatest_set_test_suffix failed: " GREATEST_INT_FMT "\n",
+                     (int)rc);
+    return rc;
+  }
+  RUN_TEST1(just_print_and_pass, 2U);
+  return GREATEST_ERR_SUCCESS;
 }
 
-/** @brief Single-test suite #3 for suite shuffling verification. */
+/**
+ * @brief Single-test suite #3 for suite shuffling verification.
+ * @return GREATEST_ERR_SUCCESS on success, or percolated error code.
+ */
 SUITE(suite3) {
-  greatest_set_test_suffix("3");
-  RUN_TEST1(just_print_and_pass, 3);
+  greatest_err_t rc = greatest_set_test_suffix("3");
+  if (rc != GREATEST_ERR_SUCCESS) {
+    GREATEST_FPRINTF(stderr,
+                     "greatest_set_test_suffix failed: " GREATEST_INT_FMT "\n",
+                     (int)rc);
+    return rc;
+  }
+  RUN_TEST1(just_print_and_pass, 3U);
+  return GREATEST_ERR_SUCCESS;
 }
 
-/** @brief Single-test suite #4 for suite shuffling verification. */
+/**
+ * @brief Single-test suite #4 for suite shuffling verification.
+ * @return GREATEST_ERR_SUCCESS on success, or percolated error code.
+ */
 SUITE(suite4) {
-  greatest_set_test_suffix("4");
-  RUN_TEST1(just_print_and_pass, 4);
+  greatest_err_t rc = greatest_set_test_suffix("4");
+  if (rc != GREATEST_ERR_SUCCESS) {
+    GREATEST_FPRINTF(stderr,
+                     "greatest_set_test_suffix failed: " GREATEST_INT_FMT "\n",
+                     (int)rc);
+    return rc;
+  }
+  RUN_TEST1(just_print_and_pass, 4U);
+  return GREATEST_ERR_SUCCESS;
 }
 
-/** @brief Single-test suite #5 for suite shuffling verification. */
+/**
+ * @brief Single-test suite #5 for suite shuffling verification.
+ * @return GREATEST_ERR_SUCCESS on success, or percolated error code.
+ */
 SUITE(suite5) {
-  greatest_set_test_suffix("5");
-  RUN_TEST1(just_print_and_pass, 5);
+  greatest_err_t rc = greatest_set_test_suffix("5");
+  if (rc != GREATEST_ERR_SUCCESS) {
+    GREATEST_FPRINTF(stderr,
+                     "greatest_set_test_suffix failed: " GREATEST_INT_FMT "\n",
+                     (int)rc);
+    return rc;
+  }
+  RUN_TEST1(just_print_and_pass, 5U);
+  return GREATEST_ERR_SUCCESS;
 }
 
-/** @brief Suite containing an intentional failure. */
-SUITE(suite_failure) { RUN_TEST(just_fail); }
+/**
+ * @brief Suite containing an intentional failure.
+ * @return GREATEST_ERR_SUCCESS.
+ */
+SUITE(suite_failure) {
+  RUN_TEST(just_fail);
+  return GREATEST_ERR_SUCCESS;
+}
 
-/** @brief Suite shuffling both passing and failing tests. */
+/**
+ * @brief Suite shuffling both passing and failing tests.
+ * @return GREATEST_ERR_SUCCESS on success, or percolated error code.
+ */
 SUITE(suite_shuffle_pass_and_failure) {
   SHUFFLE_TESTS(
       (unsigned int)((unsigned long)time(NULL) ^ (unsigned long)clock()) * 31U,
       {
         unsigned int idx;
-        for (idx = 1; idx <= 5; idx++) {
+        for (idx = 1U; idx <= 5U; idx++) {
           greatest_err_t sfx_rc = set_suffix(idx);
           if (sfx_rc != GREATEST_ERR_SUCCESS) {
             GREATEST_FPRINTF(stderr,
                              "set_suffix failed: " GREATEST_INT_FMT "\n",
                              (int)sfx_rc);
-            exit(EXIT_FAILURE);
+            return sfx_rc;
           }
           RUN_TEST1(just_print_and_pass, idx);
         }
         RUN_TEST(just_fail);
       });
+  return GREATEST_ERR_SUCCESS;
 }
 
 /** @brief Instantiate greatest runner definitions. */

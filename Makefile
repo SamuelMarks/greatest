@@ -23,7 +23,15 @@ PROGRAMS_CPP=	example_cpp
 # Uncomment to disable clock() / time.h.
 #CFLAGS += -DGREATEST_USE_TIME=0
 
+CMAKE ?= cmake
+
 all: all_c
+
+amalgamate:
+	${CMAKE} -P cmake/amalgamate.cmake
+
+check-amalgamate:
+	${CMAKE} -DGREATEST_AMALGAMATE_CHECK=ON -P cmake/amalgamate.cmake
 
 all_c: ${PROGRAMS_C}
 all_cpp: ${PROGRAMS_CPP}

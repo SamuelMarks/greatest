@@ -13,6 +13,11 @@ repos:
         types_or: [c, c++]
   - repo: local
     hooks:
+      - id: amalgamate-check
+        name: Verify greatest.h Amalgamation
+        entry: cmake -DGREATEST_AMALGAMATE_CHECK=ON -P cmake/amalgamate.cmake
+        language: system
+        pass_filenames: false
       - id: cppcheck
         name: Cppcheck
         entry: python -c "import os, urllib.request; p = next((c for c in ('precommit_matrix.py', '../c-ci/precommit_matrix.py') if os.path.isfile(c)), None); exec(open(p, encoding='utf-8').read() if p else urllib.request.urlopen('https://raw.githubusercontent.com/SamuelMarks/c-ci/master/precommit_matrix.py').read().decode('utf-8'), dict(__name__='__main__', __file__=os.path.abspath(p) if p else 'precommit_matrix.py'))" cppcheck

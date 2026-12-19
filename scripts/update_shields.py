@@ -38,12 +38,17 @@ def get_doc_coverage():
             continue
         if (
             line.startswith("extern ")
+            or line == "NO_DISCARD"
+            or line.startswith("NO_DISCARD ")
             or line == "greatest_err_t"
             or line.startswith("greatest_err_t ")
+            or line == "greatest_test_res"
+            or line.startswith("greatest_test_res ")
             or line.startswith("void greatest_")
             or line.startswith("void GREATEST_")
             or line.startswith("typedef ")
             or line.startswith("struct greatest_")
+            or line.startswith("#define GREATEST_")
         ):
             total += 1
             prev = idx - 1

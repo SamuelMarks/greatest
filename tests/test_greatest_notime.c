@@ -23,11 +23,22 @@ enum compact_enum_t {
 /**
  * @brief Format enum compact_enum_t values as strings.
  * @param v Enum integer value.
- * @return Constant name string.
+ * @param out_str Output pointer receiving constant name string.
+ * @return GREATEST_ERR_SUCCESS on success, or GREATEST_ERR_NULL_ARG if NULL.
  */
-static const char *compact_enum_str(int v) {
-  return v == (int)COMPACT_A ? "COMPACT_A" : "COMPACT_B";
+static greatest_err_t compact_enum_str(int v, const char **out_str) {
+  if (out_str == NULL) {
+    return GREATEST_ERR_NULL_ARG;
+  }
+  *out_str = (v == (int)COMPACT_A) ? "COMPACT_A" : "COMPACT_B";
+  return GREATEST_ERR_SUCCESS;
 }
+
+/**
+ * @brief Unexecuted test referenced via IGNORE_TEST to verify zero warnings.
+ * @return greatest_test_res status.
+ */
+TEST ignored_notime_test(void) { PASS(); }
 
 /**
  * @brief Verify all compact assertion macros when GREATEST_USE_TIME is 0.
@@ -35,6 +46,13 @@ static const char *compact_enum_str(int v) {
  */
 TEST test_notime_compact_assertions(void) {
   const char *s = "abc";
+  volatile double zero_d = 0.0;
+  double nan_v = zero_d / zero_d;
+  int x_obj = 1;
+  greatest_rect_t rect_a;
+  greatest_spy_t spy_a;
+  const char *spy_exp[1];
+  greatest_err_t rc = GREATEST_ERR_SUCCESS;
   ASSERT(1);
   ASSERT_FALSE(0);
   ASSERT_EQ(7, 7);
@@ -49,11 +67,92 @@ TEST test_notime_compact_assertions(void) {
   ASSERT_STRN_EQ("abcdef", "abcxyz", 3);
   ASSERT_MEM_EQ("abc", s, 3);
   ASSERT_ENUM_EQ(COMPACT_A, COMPACT_A, compact_enum_str);
+  rect_a.x = 1.0;
+  rect_a.y = 2.0;
+  rect_a.w = 3.0;
+  rect_a.h = 4.0;
+  ASSERT_EQ_INT(4, 4);
+  ASSERT_EQ_UINT(4U, 4U);
+  ASSERT_EQ_LONG(4L, 4L);
+  ASSERT_EQ_ULONG(4UL, 4UL);
+  ASSERT_EQ_I64((greatest_i64_t)4, (greatest_i64_t)4);
+  ASSERT_EQ_U64((greatest_u64_t)4, (greatest_u64_t)4);
+  ASSERT_EQ_SIZE((size_t)3U, (size_t)3U);
+  ASSERT_EQ_PTR(&x_obj, &x_obj);
+  ASSERT_NULL(NULL);
+  ASSERT_NOT_NULL(&x_obj);
+  ASSERT_OK(0);
+  ASSERT_FINITE(2.5);
+  ASSERT_NAN(nan_v);
+  ASSERT_RECT_IN_RANGE(rect_a, rect_a, 0.01);
+  ASSERT_SPAN_EQ("abc", 3U, s, 3U);
+  ASSERT_SPAN_CASE_EQ("AbC", 3U, s, 3U);
+  ASSERT_STR_SPAN_EQ("ab", s, 2U);
+  ASSERT_STRCASE_EQ("ABC", s);
+  ASSERT_STR_CONTAINS("abcdef", s);
+  ASSERT_STR_PREFIX("abcdef", s);
+  ASSERT_STR_SUFFIX("zzabc", s);
+  ASSERT_TEXT_EQ("l1\nl2", "l1\nl2");
+  EXPECT(1);
+  EXPECT_FALSE(0);
+  EXPECT_EQ(3, 3);
+  EXPECT_NEQ(3, 4);
+  EXPECT_GT(5, 4);
+  EXPECT_GTE(5, 5);
+  EXPECT_LT(4, 5);
+  EXPECT_LTE(4, 4);
+  EXPECT_EQ_FMT(9, 9, GREATEST_INT_FMT);
+  EXPECT_IN_RANGE(1.0, 1.01, 0.05);
+  EXPECT_STR_EQ("abc", s);
+  EXPECT_STRN_EQ("abcdef", "abcxyz", 3);
+  EXPECT_MEM_EQ("abc", s, 3);
+  EXPECT_ENUM_EQ(COMPACT_A, COMPACT_A, compact_enum_str);
+  EXPECT_EQ_INT(4, 4);
+  EXPECT_EQ_UINT(4U, 4U);
+  EXPECT_EQ_LONG(4L, 4L);
+  EXPECT_EQ_ULONG(4UL, 4UL);
+  EXPECT_EQ_I64((greatest_i64_t)4, (greatest_i64_t)4);
+  EXPECT_EQ_U64((greatest_u64_t)4, (greatest_u64_t)4);
+  EXPECT_EQ_SIZE((size_t)3U, (size_t)3U);
+  EXPECT_EQ_PTR(&x_obj, &x_obj);
+  EXPECT_NULL(NULL);
+  EXPECT_NOT_NULL(&x_obj);
+  EXPECT_OK(0);
+  EXPECT_FINITE(2.5);
+  EXPECT_NAN(nan_v);
+  EXPECT_RECT_IN_RANGE(rect_a, rect_a, 0.01);
+  EXPECT_SPAN_EQ("abc", 3U, s, 3U);
+  EXPECT_SPAN_CASE_EQ("AbC", 3U, s, 3U);
+  EXPECT_STR_SPAN_EQ("ab", s, 2U);
+  EXPECT_STRCASE_EQ("ABC", s);
+  EXPECT_STR_CONTAINS("abcdef", s);
+  EXPECT_STR_PREFIX("abcdef", s);
+  EXPECT_STR_SUFFIX("zzabc", s);
+  EXPECT_TEXT_EQ("l1\nl2", "l1\nl2");
+  spy_exp[0] = "tick";
+  rc = greatest_spy_init(&spy_a);
+  ASSERT_OK(rc);
+  rc = greatest_spy_record(&spy_a, "tick");
+  ASSERT_OK(rc);
+  ASSERT_SPY_SEQ(&spy_a, spy_exp, 1U);
+  ASSERT_SPY_CSV(&spy_a, "tick");
+  EXPECT_SPY_SEQ(&spy_a, spy_exp, 1U);
+  EXPECT_SPY_CSV(&spy_a, "tick");
+  ASSERT_COMPLETED_WITHIN_MS(1000UL, { x_obj++; });
+  EXPECT_COMPLETED_WITHIN_MS(1000UL, { x_obj++; });
+  SKIP_IF(0, "not skipped");
   PASS();
 }
 
-/** @brief Suite exercising no-time runner reporting. */
-SUITE(notime_suite) { RUN_TEST(test_notime_compact_assertions); }
+/**
+ * @brief Suite exercising no-time runner reporting.
+ * @return GREATEST_ERR_SUCCESS.
+ */
+SUITE(notime_suite) {
+  IGNORE_TEST(ignored_notime_test);
+  RUN_TEST(test_notime_compact_assertions);
+  return GREATEST_ERR_SUCCESS;
+}
 
 /** @brief Instantiate single-header runner definitions with
  * GREATEST_USE_TIME=0. */

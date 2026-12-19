@@ -4,476 +4,471 @@
 [![Doc Coverage](https://img.shields.io/badge/docs-100%25-brightgreen.svg)](#)
 [![Test Coverage](https://img.shields.io/badge/coverage-100%25-brightgreen.svg)](#)
 
-A testing system for C, contained in 1 header file.
+A strict **ISO C90 (ANSI C89)**, **100% single-header** unit testing, fault-injection, OOM-mocking, and structured-reporting framework for C and C++.
 
+Originally forked from Scott Vokes's [`silentbicycle/greatest`](https://github.com/silentbicycle/greatest) (v1.5.0, [ISC License](https://opensource.org/licenses/ISC)), this edition preserves the zero-build-step `#include "greatest.h"` ergonomics while adding **universal `NO_DISCARD` error-enum percolation**, **exhaustive `1..N` OOM fault-sweep testing**, **LIFO `DEFER` cleanups**, **non-fatal `EXPECT_*` assertions**, **rich typed/span/text/snapshot/RGBA-heatmap comparators**, **deterministic virtual clocks, chunked fault streams, and call-order spies**, and **13 native zero-allocation test reporters** (Classic, TAP v13, TAP v14, JUnit XML, SonarQube XML, Subunit v1, DejaGnu, TeamCity, GitHub Actions, JSON, CTRF JSON, GoogleTest JSON, and OASIS SARIF v2.1.0, plus CTest/CDash `<DartMeasurement>` emitters)—all verified at **100.0% Doxygen coverage** and **100.0% `gcovr` line, function, and branch coverage**.
 
-## Key Features and Project Goals
+---
 
-- **Small, Portable, Lightweight**
+## Supported Compilers & Targets
 
-    greatest doesn't depend on anything beyond ANSI C89, and the test
-    scaffolding should build without warnings when compiled with
-    `-Wall -Wextra -pedantic`. It is under 1,000 LOC (SLOCCount),
-    and does no dynamic allocation.
+| Target Family | Verified Toolchains & Modes |
+| :--- | :--- |
+| **Windows / MSVC** | MSVC 2005 (`_MSC_VER == 1400`), MSVC 2022, MSVC 2026 (native & Wine); `/W4 /WX -permissive-`; Static (`/MT`, `/MTd`) & Shared (`/MD`, `/MDd`) CRT; `/RTC1`, `/RTCs`, `/RTCu`; `UNICODE` & `ANSI`; **zero `<windows.h>`**; **Safe CRT** (`fprintf_s`, `printf_s`, `memcpy_s`, `fopen_s`) without `_CRT_SECURE_NO_WARNINGS` |
+| **16-bit MS-DOS** | OpenWatcom `wcl` (`-mm -zm -zc -zt=128 -w4 -we`, 16 KiB stack, 64 KiB `DGROUP`, FAT16 `8.3` snapshots/reports, QEMU test execution) |
+| **POSIX / Unix / macOS** | GCC & Clang (`-std=c90 -Werror -Wall -Wextra -Wpedantic -Wshadow -Wformat=2 -Wconversion -Wsign-conversion -Wcast-align -Wundef -Wpointer-arith -Wcast-qual -Wwrite-strings -Wstrict-prototypes -Wold-style-definition -Wmissing-prototypes -Wmissing-declarations -Wdeclaration-after-statement`), LTO |
+| **MinGW / Cygwin / WASM** | MinGW32 / MinGW-w64, Cygwin `-std=c90`, Emscripten WebAssembly (auto-defaults `GREATEST_USE_TIME=0`) |
+| **C++ Interop** | C++98 through C++23 (single `extern "C"` wrapper, `[[nodiscard]]` on C++17+ / C23+) |
 
-- **Permissive License**
+> [!TIP]
+> Building or maintaining tests with an AI coding agent? See [AGENTS.md](file:///Users/samuel/repos/greatest/AGENTS.md) for copy-pasteable C89 recipes covering OOM sweeps, mock streams, virtual clocks, spies, golden snapshots, and 100% branch-coverage fault injection.
 
-    greatest is released under the [ISC License][ISC]. You can use it
-    freely, even for commercial purposes.
+---
 
-- **Easy To Set Up**
+## How This Fork Differs from Upstream `silentbicycle/greatest` (v1.5.0)
 
-    To use, just `#include "greatest.h"` in your project. There is
-    very little boilerplate. Most features are optional.
+Upstream `silentbicycle/greatest` v1.5.0 is a ~800-line monolithic C89 test runner with a Unix `Makefile`, basic assertions, CLI filtering/shuffling, and external POSIX `awk` scripts (`contrib/entapment`, `contrib/greenest`) for TAP and ANSI color post-processing. This fork retains 100% single-header drop-in distribution ([greatest.h](file:///Users/samuel/repos/greatest/greatest.h)) and the ISC license, while upgrading every API to hardened, zero-warning, enum-percolating C89, amalgamating from modular headers via pure native CMake, embedding 13 zero-allocation CI/IDE/toolchain reporters directly in C89, and adding first-class testing/mocking subsystems for HTTP clients/servers, ORMs, and native/rendered UI + CSS engines.
 
-- **Un-Opinionated**
+### 1. Breaking API & Signature Upgrades (Migration Guide from Upstream v1.5.0)
 
-    When a command-line test runner is useful, greatest can provide one,
-    but it can also run as part of other programs. It doesn't depend on
-    a particular build system or other tooling, and should accommodate a
-    variety of testing approaches. It actively avoids imposing
-    architectural choices on code under test. While greatest was
-    designed with C in mind, it attempts to be usable from C++.
+Every non-void, non-math function is annotated with `NO_DISCARD` (`[[nodiscard]]` on C23+/C++17+, `__attribute__((warn_unused_result))` on Clang/GCC, `_Check_return_` on MSVC) and returns `greatest_err_t` (or `greatest_test_res` for `TEST` functions). Computed outputs are returned via validated `out_*` pointers, with **zero `(void)` discards** anywhere in the header or test suites.
 
-- **Modular**
+| Construct | Upstream `silentbicycle/greatest` v1.5.0 | This Fork (`SamuelMarks/greatest`) |
+| :--- | :--- | :--- |
+| **Error return policy** | Mix of `void`, `int`, raw pointers, and `(void)` casts | Universal `NO_DISCARD` + `greatest_err_t` (`GREATEST_ERR_SUCCESS = 0`, `FAILURE`, `NULL_ARG`, `OUT_OF_MEMORY`, `BOUNDS`, `BAD_STATE`, `IO`, `LEAK_DETECTED`, `DOUBLE_FREE`, `SNAPSHOT_MISMATCH`) |
+| **Suite definition** | `SUITE(s) { RUN_TEST(t); }` (`void`) | `SUITE(s) { RUN_TEST(t); return GREATEST_ERR_SUCCESS; }` (`NO_DISCARD greatest_err_t`) |
+| **`greatest_setup_cb` / `greatest_teardown_cb`** | `void cb(void *udata)` | `greatest_err_t cb(void *udata)` (errors percolate and fail the run cleanly) |
+| **`greatest_equal_cb`** | `int cb(const void *expd, const void *got, void *udata)` | `greatest_err_t cb(const void *expd, const void *got, void *udata, int *out_equal)` |
+| **`greatest_printf_cb`** | `int cb(const void *t, void *udata)` | `greatest_err_t cb(const void *t, void *udata)` |
+| **`greatest_enum_str_fun`** | `const char *fn(int value)` | `greatest_err_t fn(int value, const char **out_str)` |
+| **Runner state queries** | `int greatest_all_passed(void)` / `unsigned int greatest_get_verbosity(void)` | `greatest_err_t greatest_all_passed(int *out_passed)` / `greatest_err_t greatest_get_verbosity(unsigned int *out_verbosity)` |
+| **Runner mutators** | `void greatest_init(void)`, `void greatest_set_*` | `NO_DISCARD greatest_err_t greatest_init(void)`, `NO_DISCARD greatest_err_t greatest_set_*` |
+| **Runner instantiation** | `GREATEST_MAIN_DEFS();` macro only | Either `#define GREATEST_IMPLEMENTATION` before `#include "greatest.h"` **or** `GREATEST_MAIN_DEFS();` (auto-synthesized identically by `cmake/amalgamate.cmake`) |
 
-    Tests can be run individually, or grouped into suites. Suites can
-    share common setup, and can be in distinct compilation units.
+### 2. Correctness, Safety & Portability Bug Fixes Over Upstream
 
-- **Low Friction**
+- **IEEE-754 `NaN` & Negative Tolerance Fix in `ASSERT_IN_RANGE`:** Upstream compared `EXP - GOT > TOL`, which evaluates to `false` when `EXP`, `GOT`, or `TOL` is `NaN`, causing `NaN` results to **silently pass**! Both `ASSERT_IN_RANGE` and `EXPECT_IN_RANGE` now explicitly reject `NaN` (`v != v`) in any operand as well as negative tolerances (`TOL < 0`).
+- **Bounded `ASSERT_STRN_EQ` Mismatch Printing:** Upstream's `greatest_string_printf_cb` ignored its `udata` length parameter (`(void)udata;`) and printed `%s`, reading out-of-bounds on non-NUL-terminated buffers when `ASSERT_STRN_EQ` failed. This fork formats `%.*s` bounded to `*size`.
+- **MSVC Safe CRT, AppleClang Deprecation-Clean Formatting & Zero Warning Suppressions:** Uses `fprintf_s`, `printf_s`, `sprintf_s`, `memcpy_s`, and `fopen_s` under `#if defined(_MSC_VER)` with pure ISO C89 fallbacks elsewhere (including pure C89 base-10 integer formatting rather than `sprintf`, avoiding macOS SDK `-Werror,-Wdeprecated-declarations` in both C and C++), `GREATEST_WHILE_0` to eliminate MSVC `C4127` (`conditional expression is constant`), and portable format macros (`GREATEST_INT64_FMT` `"%I64d"` vs `"%lld"`/`"%ld"`, `GREATEST_SIZE_FMT` `"%Iu"` vs `"%lu"`). Compiles cleanly with **zero** `_CRT_SECURE_NO_WARNINGS`, **zero** `#pragma warning(disable: ...)`, and **zero** `-Wno-*`.
+- **16-Bit MS-DOS & Emscripten Support:** Auto-enables `GREATEST_COMPACT_ASSERT_STRINGS=1`, compact tracking tables, and `GREATEST_USE_DISPLAY=0` on 16-bit OpenWatcom DOS targets to stay well inside the 64 KiB `DGROUP` and 16 KiB stack limits; auto-defaults `GREATEST_USE_TIME=0` on `__EMSCRIPTEN__`.
 
-    Specific tests or suites can be run by name, for focused and rapid
-    iteration during development. greatest adds very little startup
-    latency.
+### 3. Reporting, Build Tooling & Amalgamation Deviations Over Upstream
 
+- **13 Built-In Zero-Allocation Reporters vs. External Unix `awk` Pipelines:**
+  Upstream `silentbicycle/greatest` outputs only classic human-readable text and depends on piping `stdout` through external POSIX `awk` scripts (`contrib/entapment` for TAP and `contrib/greenest` for ANSI color)—which cannot run natively on MS-DOS, bare Windows `cmd.exe`, QEMU serial logs, or embedded harnesses, and provides no XML, JSON, SARIF, or IDE protocol support. This fork embeds **13 zero-heap, O(1)-stack C89 streaming reporters** (`Classic` + native `--color`, `TAP v13`, `TAP v14` with YAML diagnostics, `JUnit XML`, `SonarQube Generic Execution XML`, `Subunit v1`, `DejaGnu`, `TeamCity` service messages, `GitHub Actions` workflow commands, custom `JSON`, `CTRF JSON`, `GoogleTest JSON`, and `SARIF v2.1.0`) plus direct `--<fmt>-file <PATH>` (`8.3`-safe) file output and **CTest / CDash `<DartMeasurement>`** telemetry (`--ctest-dart`, `greatest_emit_dart_int`/`float`/`text`) directly inside `greatest.h`.
+  *(Formats requiring non-C89 binary framing, OS 128-bit UUID/UTC syscalls, multi-file non-`8.3` directories, or full-run heap buffering prior to root-tag emission—such as Subunit v2 binary, Visual Studio `.trx`, Allure multi-file JSON, and NUnit/CppUnit XML—are intentionally excluded so every reporter streams in O(1) memory on 16-bit MS-DOS.)*
+- **Modular Headers + Pure Native CMake Amalgamator vs. Hand-Edited Monolith:**
+  Upstream edits a single monolithic `greatest.h` by hand and ships only a `Makefile`. While downstream consumers still drop in the single committed [greatest.h](file:///Users/samuel/repos/greatest/greatest.h) (or consume `greatest::greatest` via `FetchContent_MakeAvailable`), this fork's source of truth is split across 14 modular headers (`include/greatest/01_prologue.h`..`14_epilogue.h`) assembled by a **pure native CMake script** ([amalgamate.cmake](file:///Users/samuel/repos/greatest/cmake/amalgamate.cmake)) with **zero Python or external interpreter dependency**. During amalgamation, CMake auto-synthesizes `#define GREATEST_MAIN_DEFS()` from the `#if defined(GREATEST_IMPLEMENTATION)` body and mechanically verifies zero `//` comments, zero `(void)` discards, zero `#include <windows.h>`, and single `extern "C"` / `clang-format off` guards.
 
-There are some compile-time options, and slightly nicer syntax for
-parametric testing (running tests with arguments) if compiled
-with a C99 or later language standard.
+### 4. Feature Matrix: Upstream v1.5.0 vs. This Fork
 
-I wrote a
-[blog post](http://spin.atomicobject.com/2013/07/31/greatest-c-testing-embedded/)
-with more information. While it's several years old, it's still accurate
-about the main functionality.
+| Capability | Upstream v1.5.0 | This Fork |
+| :--- | :---: | :---: |
+| Single-header C89 drop-in (`greatest.h`) | Yes (hand-edited monolith) | **Yes** (amalgamated from `include/greatest/01..14` via pure native CMake `cmake/amalgamate.cmake`) |
+| CMake `INTERFACE` package (`FetchContent_MakeAvailable`) | No (`Makefile` only) | **Yes** (`greatest::greatest` + matrix toggles for CRT, UNICODE/ANSI, LTO, `/RTC*`, DOS) |
+| Doc & line/function/branch test coverage | Partial | **100.0% Doxygen / 100.0% Line, Function & Branch (`gcovr`)** |
+| First-class OOM allocator, leak/double-free tracker & vtable | No | **Yes** (`TRACK_ALLOC`/`CALLOC`/`REALLOC`/`FREE`, `greatest_allocator_t`, `ASSERT_NO_LEAKS`) |
+| Exhaustive `1..N` OOM fault-sweep runner | No | **Yes** (`RUN_OOM_TEST`, `ASSERT_OOM_SWEEP`, `greatest_run_oom_sweep`) |
+| Heap allocation & peak-byte budget assertions | No | **Yes** (`ASSERT_ZERO_ALLOCS`, `ASSERT_MAX_ALLOCS`, `ASSERT_MAX_PEAK_BYTES`) |
+| Per-test LIFO `DEFER` cleanup stack | No | **Yes** (`DEFER(cb, udata)` runs LIFO on `PASS`/`FAIL`/`SKIP`/`longjmp`) |
+| Non-fatal `EXPECT_*` assertions | No | **Yes** (full `EXPECT_*` mirror of all `ASSERT_*` macros) |
+| Suite-level setup/teardown hooks | No | **Yes** (`SET_SUITE_SETUP`, `SET_SUITE_TEARDOWN`) |
+| `CHECK_CALL` failure call-stack breadcrumbs & scoped traces | No | **Yes** (automatic helper trace unwinding + `SCOPED_TRACE_BEGIN`/`END`) |
+| Conditional runtime skip guard | No | **Yes** (`SKIP_IF(cond, reason)`) |
+| Single-evaluation typed assertions (`INT`..`U64`, `SIZE`, `PTR`, `OK`) | No (`ASSERT_EQ_FMT` double-evals) | **Yes** (`ASSERT_EQ_INT`, `UINT`, `LONG`, `ULONG`, `I64`, `U64`, `SIZE`, `PTR`, `NULL`, `NOT_NULL`, `OK`) |
+| Pure C89 `ASSERT_FINITE`, `ASSERT_NAN` & 2D `ASSERT_RECT_IN_RANGE` | No | **Yes** (zero `<math.h>` / `-lm` dependency) |
+| Non-NUL string spans (`ptr, len`) & case/substring assertions | No | **Yes** (`ASSERT_SPAN_EQ`, `ASSERT_SPAN_CASE_EQ`, `ASSERT_STR_SPAN_EQ`, `ASSERT_STRCASE_EQ`, `CONTAINS`/`PREFIX`/`SUFFIX`) |
+| O(1)-stack `Line L, Col C` caret multi-line text diff | No | **Yes** (`ASSERT_TEXT_EQ` with visible `\r` / `\t` markers) |
+| Streaming `8.3`-safe golden file snapshots (`-u`) | No | **Yes** (`ASSERT_SNAPSHOT_TEXT`, `ASSERT_SNAPSHOT_BIN`, 64-byte stack chunks) |
+| RGBA8888 pixel tolerance + dirty bbox + `16x8` ASCII heatmap | No | **Yes** (`ASSERT_PIXELS_NEAR`, `#if GREATEST_USE_DISPLAY`) |
+| Strict-C89 parametric table runner (no C99 `__VA_ARGS__` needed) | Manual loop | **Yes** (`RUN_TABLE`, `RUN_TEST_WITH_SUFFIX`) |
+| Deterministic virtual clock, chunked fault stream & call spy | No | **Yes** (`greatest_vclock_t`, `greatest_mock_stream_t`, `greatest_spy_t` + `ASSERT_SPY_CSV`) |
+| Built-in CI/IDE/toolchain reporters (`greatest_output_fmt_t`) | Classic text only (+ external Unix `awk` scripts) | **Yes** (13 native zero-alloc C89 formats: Classic + `--color`, TAP v13/v14, JUnit, SonarQube, Subunit v1, DejaGnu, TeamCity, GitHub Actions, JSON, CTRF, GoogleTest JSON, SARIF v2.1.0 + `--<fmt>-file`) |
+| CTest / CDash `<DartMeasurement>` telemetry | No | **Yes** (`--ctest-dart`, `greatest_set_ctest_dart`, `greatest_emit_dart_int`/`float`/`text`) |
+| CLI shuffle seed (`-S`) & repeat count (`-R`) | Hardcoded seed | **Yes** (`-S <seed>` + `[seed: N]` on failure, `-R <count>`) |
+| No-`<windows.h>` wall-clock timer & runner spinlock / context swap | No | **Yes** (`greatest_wall_time_ms`, `ASSERT_COMPLETED_WITHIN_MS`, `greatest_swap_run_info`, `greatest_lock_acquire`/`release`) |
 
-[theft][], a related project, adds [property-based testing][pbt].
+---
 
-[1]: http://spin.atomicobject.com/2013/07/31/greatest-c-testing-embedded/
-[theft]: https://github.com/silentbicycle/theft
-[pbt]: https://spin.atomicobject.com/2014/09/17/property-based-testing-c/
-[ISC]: https://opensource.org/licenses/ISC
+## Quick Start & Integration
 
-## Basic Usage
+### 1. Drop-In Single Header (Strict ISO C89)
+
+Copy [greatest.h](file:///Users/samuel/repos/greatest/greatest.h) into your include path. Instantiate the runner definitions in **exactly one** C/C++ translation unit using either `GREATEST_MAIN_DEFS();` or `#define GREATEST_IMPLEMENTATION` before `#include "greatest.h"`:
 
 ```c
+/* clang-format off */
+#include <stdlib.h>
 #include "greatest.h"
+/* clang-format on */
 
-/* A test runs various assertions, then calls PASS(), FAIL(), or SKIP(). */
-TEST x_should_equal_1(void) {
-    int x = 1;
-    /* Compare, with an automatic "1 != x" failure message */
-    ASSERT_EQ(1, x);
-
-    /* Compare, with a custom failure message */
-    ASSERT_EQm("Yikes, x doesn't equal 1", 1, x);
-
-    /* Compare, and if they differ, print both values,
-     * formatted like `printf("Expected: %d\nGot: %d\n", 1, x);` */
-    ASSERT_EQ_FMT(1, x, "%d");
-    PASS();
+static greatest_err_t free_buffer_defer(void *ptr) {
+  free(ptr);
+  return GREATEST_ERR_SUCCESS;
 }
 
-/* Suites can group multiple tests with common setup. */
-SUITE(the_suite) {
-    RUN_TEST(x_should_equal_1);
+TEST layout_and_parse_example(void) {
+  char *buf = (char *)malloc(32U);
+  greatest_rect_t exp_box;
+  greatest_rect_t got_box;
+
+  ASSERT_NOT_NULL(buf);
+  DEFER(free_buffer_defer, buf);
+
+  exp_box.x = 10.0;
+  exp_box.y = 20.0;
+  exp_box.w = 100.0;
+  exp_box.h = 40.0;
+  got_box = exp_box;
+  got_box.w = 100.25;
+
+  ASSERT_EQ_INT(4, 2 + 2);
+  ASSERT_SPAN_CASE_EQ("Content-Type", 12U, "content-type: text/html", 12U);
+  EXPECT_STR_PREFIX("https://example.com/v1", "https://");
+  ASSERT_RECT_IN_RANGE(exp_box, got_box, 0.5);
+  PASS();
 }
 
-/* Add definitions that need to be in the test runner's main file. */
+SUITE(core_suite) {
+  RUN_TEST(layout_and_parse_example);
+  return GREATEST_ERR_SUCCESS;
+}
+
 GREATEST_MAIN_DEFS();
 
 int main(int argc, char **argv) {
-    GREATEST_MAIN_BEGIN();      /* command-line options, initialization. */
-
-    /* Individual tests can be run directly in main, outside of suites. */
-    /* RUN_TEST(x_should_equal_1); */
-
-    /* Tests can also be gathered into test suites. */
-    RUN_SUITE(the_suite);
-
-    GREATEST_MAIN_END();        /* display results */
+  GREATEST_MAIN_BEGIN();
+  RUN_SUITE(core_suite);
+  GREATEST_MAIN_END();
 }
 ```
 
-Output:
+For multi-file test suites, `#include "greatest.h"` (without `GREATEST_MAIN_DEFS()` / `GREATEST_IMPLEMENTATION`) in each suite `.c` file, declare external suites with `SUITE_EXTERN(other_suite);` in `main.c`, and invoke `RUN_SUITE(other_suite);`.
 
-```sh
-$ make simple && ./simple
-cc -g -Wall -Werror -pedantic    simple.c   -o simple
+### 2. CMake Integration (`FetchContent_MakeAvailable`)
 
-* Suite the_suite:
-.
-1 test - 1 passed, 0 failed, 0 skipped (5 ticks, 0.000 sec)
+`greatest` exports a side-effect-free `INTERFACE` target (`greatest::greatest`) requiring zero build steps or Python tooling for downstream consumers:
 
-Total: 1 test (47 ticks, 0.000 sec), 3 assertions
-Pass: 1, fail: 0, skip: 0.
+```cmake
+include(FetchContent)
+FetchContent_Declare(
+    greatest
+    GIT_REPOSITORY https://github.com/SamuelMarks/greatest.git
+    GIT_TAG        master
+)
+FetchContent_MakeAvailable(greatest)
+
+add_executable(my_tests tests/main.c)
+target_link_libraries(my_tests PRIVATE greatest::greatest)
 ```
 
-Tests are run with `RUN_TEST(test_name)`, which can be called directly
-from the test runner's `main` function or grouped into suites (which are
-run with `RUN_SUITE(suite_name)`). (Calls to `RUN_TEST` from inside
-another test are ignored.)
-
-Test cases can be run with arguments: `RUN_TEST1(test_name, arg)` passes
-a single argument, and if C99 features are supported, then
-`RUN_TESTp(test_name, ...)` uses `__VA_ARGS__` to run a test case with
-one or mare arguments. `greatest_set_test_suffix` sets a name suffix, so
-output from the test runner can include info about arguments.
-
-Test cases should call assertions and then end with `PASS()`, `SKIP()`,
-`FAIL()`, or their custom message variants (e.g. `SKIPm("TODO");`).
-If there are any test failures, the test runner will return 1,
-otherwise it will return 0. (Skips do not cause the test runner to
-report failure.)
-
-`PASS()`, `SKIP()`, `FAIL()`, and their custom message variants are
-macros that updating internal bookkeeping and then returning and enum
-value, such as `GREATEST_TEST_RES_FAIL`. They all `return` from the
-current test case function.
-
-`PASS()`/`PASSm("msg")` prints as a dot when verbosity is zero, or
-the test name and custom message (if any) with verbosity >= 1.
-
-`FAIL()`/`FAILm("msg")` always prints "FAIL test_name: msg file:line".
-
-`SKIP()`/`SKIPm("msg")` prints as an 's' when verbosity is zero, or the
-test name and custom message (if any) with verbosity >= 1. Because skips
-are not treated as a failure by the test runner, they can be used to
-skip test cases that aren't relevant in a particular build or
-environment, a way to temporarily disable broken tests, or as a sort of
-todo list for tests and functionality under active development.
-
-Tests and suites are just functions, so normal C scoping rules apply.
-For example, a test or suite named `main` will have a name collision.
-
-(For more examples, look at `example.c` and `example_suite.c`.)
-
-
-## Filtering By Name
-
-greatest runs all tests by default, but can be configured to only run
-suites or tests whose names contain a filter string, and/or exclude
-tests whose name contains a filter string. When test name filtering and
-exclusion are used together, exclusion takes precedence.
-
-    void greatest_set_suite_filter(const char *name);
-    void greatest_set_test_filter(const char *name);
-    void greatest_set_test_exclude(const char *name);
-
-These correspond to the following command line test runner options:
-
-    `-s SUITE`:   Only run suites whose names contain the string "SUITE"
-    `-t TEST`:    Only run tests whose names contain the string "TEST"
-    `-x EXCLUDE`: Exclude tests whose names contain the string "EXCLUDE"
-
-For example, to run any tests with "tree" in the name, in suites with
-"pars" in the name (such as "parser"), but exclude any tests whose names
-also contain "slow":
-
-    ./test_project -s pars -t tree -x slow
-
-The string matching includes optional test name suffixes.
-
-The `greatest_set_exact_name_match()` function and corresponding `-e`
-command line runner flag can be used to only run tests and/or suites
-whose names exactly match the name filter(s). Note: exact-match suite
-filtering by name will not skip tests that are run outside of any suite.
-
-
-## Available Assertions
-
-Assertions fail the current test unless some condition holds. All
-assertions have a custom message variant (with an `m` suffix), which
-takes a  message string as its first argument. For example, the
-assertion `ASSERT_EQ(apple, orange);` could instead be used like
-`ASSERT_EQm("these should match", apple, orange)`. Non-message
-assertions create a default message.
-
-
-### `ASSERT(COND)`
-
-Assert that `COND` evaluates to a true (non-zero) value.
-
-
-### `ASSERT_FALSE(COND)`
-
-Assert that `COND` evaluates to a false (zero) value.
-
-
-### `ASSERT_EQ(EXPECTED, ACTUAL)`
-
-Assert that `EXPECTED == ACTUAL`. To print the values if they
-differ, use `ASSERT_EQ_FMT`. To compare with custom equality test
-and print functions, use `ASSERT_EQUAL_T` instead.
-
-
-### `ASSERT_NEQ(EXPECTED, ACTUAL)`
-
-Assert that `EXPECTED != ACTUAL`.
-
-
-### `ASSERT_GT(EXPECTED, ACTUAL)`
-
-Assert that `EXPECTED > ACTUAL`.
-
-
-### `ASSERT_GTE(EXPECTED, ACTUAL)`
-
-Assert that `EXPECTED >= ACTUAL`.
-
-
-### `ASSERT_LT(EXPECTED, ACTUAL)`
-
-Assert that `EXPECTED < ACTUAL`.
-
-
-### `ASSERT_LTE(EXPECTED, ACTUAL)`
-
-Assert that `EXPECTED <= ACTUAL`.
-
-
-### `ASSERT_EQ_FMT(EXPECTED, ACTUAL, FORMAT)`
-
-Assert that `EXPECTED == ACTUAL`. If they are not equal, print their
-values using `FORMAT` as the `printf` format string.
-
-For example: `ASSERT_EQ_FMT(123, result, "%d");` will call `printf`
-like `printf("Expected: %d\nGot: %d\n", 123, result);` if its
-`EXPECTED` and `ACTUAL` arguments don't match.
-
-Note: `EXPECTED` and `ACTUAL` will be evaluated more than once on
-failure, so they should not be a function call with side effects.
-(Since their type is not known by the macro, they cannot be
-captured in a local variable. `typeof` is a GCC extension.)
-
-
-### `ASSERT_IN_RANGE(EXPECTED, ACTUAL, TOLERANCE)`
-
-Assert that `ACTUAL` is within `EXPECTED` +/- `TOLERANCE`, once the
-values have been converted to a configurable floating point type
-(`GREATEST_FLOAT`).
-
-greatest does not depent on floating point math.
-It is only used within `ASSERT_IN_RANGE`'s macro expansion.
-
-
-### `ASSERT_STR_EQ(EXPECTED, ACTUAL)`
-
-Assert that the strings are equal
-(i.e., `strcmp(EXPECTED, ACTUAL) == 0`).
-
-
-### `ASSERT_STRN_EQ(EXPECTED, ACTUAL, SIZE)`
-
-Assert that the first `SIZE` bytes of the strings are equal
-(i.e., `strncmp(EXPECTED, ACTUAL, SIZE) == 0`).
-
-
-### `ASSERT_MEM_EQ(EXPECTED, ACTUAL, SIZE)`
-
-Assert that the first `SIZE` bytes of memory pointed to by `EXPECTED`
-and `ACTUAL` are equal. If their memory differs, print a hexdump and
-highlight the lines and individual bytes which do not match.
-
-
-### `ASSERT_ENUM_EQ(EXPECTED, ACTUAL, ENUM_STR_FUN)`
-
-Assert that the enum value `EXPECTED` is equal to `ACTUAL`. If not,
-convert each enum value to a string using `ENUM_STR_FUN` before printing
-them.
-
-`ENUM_STR_FUN` should have a type like:
-
-    const char *FUN(int x);
-
-
-### `ASSERT_EQUAL_T(EXPECTED, ACTUAL, TYPE_INFO, UDATA)`
-
-Assert that `EXPECTED` and `ACTUAL` are equal, using the
-`greatest_equal_cb` function pointed to by `TYPE_INFO->equal` to compare
-them. The assertion's `UDATA` argument can be used to pass in arbitrary
-user data (or `NULL`) to the callbacks. If the values are not equal and
-the `TYPE_INFO->print` function is defined, it will be used to print an
-"Expected: X, Got: Y" message.
-
-
-### `ASSERT_OR_LONGJMP(COND)`
-
-Assert that `COND` evaluates to a true value. If not, then use
-`longjmp(3)` to immediately return from the test case and any
-intermediate function calls.
-
-If built with `GREATEST_USE_LONGJMP` `#define`d to 0, then all
-setjmp/longjmp-related functionality will be compiled out. This also
-reduces memory usage by `sizeof jmp_buf`, which may be several hundred
-bytes, depending on the platform.
-
-
-## Random Shuffling
-
-Groups of suites or tests can be run in shuffled order by using
-`GREATEST_SHUFFLE_SUITES` and `GREATEST_SHUFFLE_TESTS`, respectively.
-This can help find and eliminate accidental coupling between tests.
-
-The shuffling depends on the seed and the test/suite count, so a
-consistent seed will only lead to reproducible ordering until the
-group's count changes.
-
-Shuffling suites:
-
-    SHUFFLE_SUITES(seed, {
-        RUN_SUITE(suite1);
-        RUN_SUITE(suite2);
-        RUN_SUITE(suite3);
-        RUN_SUITE(suite4);
-        RUN_SUITE(suite5);
-    });
-
-Shuffling tests:
-
-    SHUFFLE_TESTS(seed, {
-        RUN_TEST(test_a);
-        RUN_TEST1(test_b, 12345);
-        RUN_TEST(test_c);
-        RUN_TESTp(test_d, "some_argument");
-        RUN_TEST(test_e);
-    });
-
-Note: Any other code inside the block will be executed several times.
-The shuffling macro expands to a loop with (count + 1) iterations -- the
-first pass counts, and the following passes only execute the next chosen
-suite/test. In particular, avoid running tests directly inside of a
-`SHUFFLE_SUITES` block without a suite, because the test will be run
-on each iteration.
-
-
-## Test Name Suffixes
-
-`greatest_set_test_suffix` can be used to set an optional name suffix
-for the next test:
-
-    for (i = 0; i < row_count; i++) {
-        const struct table_row *row = &table[row_count];
-        greatest_set_test_suffix(row->name);
-        RUN_TEST1(test_with_arg, row);
-    }
-
-This will cause the test name to print with a `_` separator and the
-suffix in all pass/fail/skip messages (i.e., `test_with_arg_KEY`). This
-is especially useful when running a test several times with different
-arguments, in shuffled order. The name suffix is included when using
-name-based filtering.
-
-The test name and optional suffix are copied into an internal buffer.
-Its size can be configured by `#define`ing the constant
-`GREATEST_TESTNAME_BUF_SIZE`. (If not `#define`d, it defaults to 128
-bytes.) If the buffer is not large enough for the name and suffix, it
-will truncate after `size - 1` bytes, to ensure that it is properly
-`\0`-terminated.
-
-The name suffix pointer is cleared after each `RUN_TEST*` call, so a
-suffix can be constructed in a stack allocated buffer without later
-dereferencing a pointer that has gone out of scope.
-
-
-## Sub-Functions
-
-Because of how `PASS()`, `ASSERT()`, `FAIL()`, etc. are implemented
-(returning a test result enum value), calls to functions that use them
-directly from test functions must be wrapped in `CHECK_CALL`:
-
-    TEST example_using_subfunctions(void) {
-        CHECK_CALL(less_than_three(5));
-        PASS();
-    }
-
-This is only necessary if the called function can cause test failures.
-The function should have a return type of `enum greatest_test_res`.
-
-
-## Command Line Options
-
-Test runners build with the following command line options:
-
-    Usage: (test_runner) [-hlfave] [-s SUITE] [-t TEST] [-x EXCLUDE]
-      -h, --help  print this Help
-      -l          List suites and tests, then exit (dry run)
-      -f          Stop runner after first failure
-      -a          Abort on first failure (implies -f)
-      -v          Verbose output
-      -s SUITE    only run suite w/ name containing substring SUITE
-      -t TEST     only run test w/ name containing substring TEST
-      -e          only run exact name match for -s or -t
-      -x EXCLUDE  exclude tests containing string substring EXCLUDE
-
-Any arguments after `--` will be ignored.
-
-If you want to run multiple test suites in parallel, look at
-[parade](https://github.com/silentbicycle/parade).
-
-These command line options are processed by `GREATEST_MAIN_BEGIN();`.
-
-
-## Running Tests In Another Program
-
-Rather than producing a command line test runner (which checks the
-command line options, and exits with a pass/fail return code after
-running tests), greatest can be used more like a library. Instead of
-using `GREATEST_MAIN_BEGIN()`, use `GREATEST_INIT()` to (re-)initialize
-greatest, then use either `GREATEST_PRINT_REPORT()` to print the report
-to `GREATEST_STDOUT`, or use `greatest_get_report(&report)` to get the
-pass, fail, skip, and assertion counters.
-
-The command line flags above have corresponding functions:
-
-- `greatest_stop_at_first_fail()`
-- `greatest_abort_on_fail()`
-- `greatest_list_only()`
-- `greatest_set_exact_name_match()`
-- `greatest_set_suite_filter(const char *filter)`
-- `greatest_set_test_filter(const char *filter)`
-- `greatest_set_test_exclude(const char *filter)`
-- `greatest_get_verbosity()`
-- `greatest_set_verbosity(unsigned int verbosity)`
-
-
-## Aliases
-
-Most of the macros have prefixed and unprefixed forms. For example,
-`SUITE` is the same as `GREATEST_SUITE`.
-
-Check the source for the list -- search for `GREATEST_USE_ABBREVS`.
-
-These aliases can be disabled by `#define`-ing `GREATEST_USE_ABBREVS` to 0.
-
-
-## Color Output
-
-If you want color output (`PASS` in green, `FAIL` in red, etc.), you can
-pipe the output through the included `greenest` script in `contrib/`:
-
-```sh
-$ ./example -v | greenest
+When building `greatest` itself as a top-level CMake project (`PROJECT_IS_TOP_LEVEL`), the following matrix options are supported:
+
+| CMake Option | Values | Description |
+| :--- | :--- | :--- |
+| `GREATEST_CRT_LINKAGE` / `GREATEST_USE_STATIC_CRT` | `Static` (`/MT`, `/MTd`), `Shared` (`/MD`, `/MDd`) | Selects MSVC C runtime linkage |
+| `GREATEST_CHARSET` / `GREATEST_USE_UNICODE` | `UNICODE` (`-DUNICODE -D_UNICODE`), `ANSI` (`-D_MBCS`) | Selects character set macros |
+| `GREATEST_THREADING` / `GREATEST_MULTI_THREADED` | `Multi` (`GREATEST_MULTI_THREADED=1`), `Single` (`GREATEST_SINGLE_THREADED=1`) | Enables atomic spinlocks vs zero-overhead single-threaded mode |
+| `GREATEST_ENABLE_LTO` | `ON` / `OFF` | Enables interprocedural Link-Time Optimization |
+| `GREATEST_MSVC_RTC` | `RTC1`, `RTCs`, `RTCu`, `OFF` | Configures MSVC debug stack-frame & uninitialized-variable runtime checks |
+| `GREATEST_COVERAGE` | `ON` / `OFF` | Enables `--coverage` (`-fprofile-arcs -ftest-coverage`) instrumentation |
+
+---
+
+## Complete Assertion & Non-Fatal `EXPECT_*` Reference
+
+Every `ASSERT*` macro has:
+1. A custom-message form ending in `m` taking `MSG` as its first argument (e.g., `ASSERT_EQ_INTm("bad status", 200, code)`).
+2. A **non-fatal `EXPECT*` counterpart** (and `EXPECT*m`) that records the failure, prints an immediate `EXPECT FAIL` diagnostic, increments `greatest_info.current_test_failures`, and **continues executing the current test** (marking the test `FAIL` at teardown).
+
+### Core Boolean, Relational, Enum & Custom-Type Assertions
+
+| Fatal Macro | Non-Fatal Counterpart | Behavior |
+| :--- | :--- | :--- |
+| `ASSERT(COND)` | `EXPECT(COND)` | Passes when `COND` is non-zero |
+| `ASSERT_FALSE(COND)` | `EXPECT_FALSE(COND)` | Passes when `COND` is zero |
+| `ASSERT_EQ(EXP, GOT)` / `ASSERT_NEQ(EXP, GOT)` | `EXPECT_EQ` / `EXPECT_NEQ` | Relational `==` / `!=` comparison |
+| `ASSERT_GT` / `ASSERT_GTE` / `ASSERT_LT` / `ASSERT_LTE` | `EXPECT_GT` / `GTE` / `LT` / `LTE` | Relational `>`, `>=`, `<`, `<=` comparisons |
+| `ASSERT_EQ_FMT(EXP, GOT, FMT)` | `EXPECT_EQ_FMT(EXP, GOT, FMT)` | Compares `EXP == GOT`; prints `FMT` on mismatch (*note: re-evaluates args on failure; prefer `ASSERT_EQ_*` below*) |
+| `ASSERT_ENUM_EQ(EXP, GOT, ENUM_STR)` | `EXPECT_ENUM_EQ(EXP, GOT, ENUM_STR)` | Compares enum ints; formats names via `greatest_enum_str_fun` |
+| `ASSERT_EQUAL_T(EXP, GOT, TYPE_INFO, UDATA)` | `EXPECT_EQUAL_T(...)` | Compares & prints arbitrary structs via `greatest_type_info *` |
+| `ASSERT_OR_LONGJMP(COND)` | *(fatal only, `#if GREATEST_USE_LONGJMP`)* | `longjmp`s out of nested helpers on failure (still drains `DEFER`!) |
+
+### Single-Evaluation Typed Value Assertions
+
+Each argument is evaluated **strictly once** into a C89 local variable and formatted on mismatch with platform-safe specifiers:
+
+| Fatal Macro | Non-Fatal Counterpart | Storage Type & Format |
+| :--- | :--- | :--- |
+| `ASSERT_EQ_INT(EXP, GOT)` | `EXPECT_EQ_INT(EXP, GOT)` | `int` (`%d`) |
+| `ASSERT_EQ_UINT(EXP, GOT)` | `EXPECT_EQ_UINT(EXP, GOT)` | `unsigned int` (`%u`) |
+| `ASSERT_EQ_LONG(EXP, GOT)` | `EXPECT_EQ_LONG(EXP, GOT)` | `long` (`%ld`) |
+| `ASSERT_EQ_ULONG(EXP, GOT)` | `EXPECT_EQ_ULONG(EXP, GOT)` | `unsigned long` (`%lu`) |
+| `ASSERT_EQ_I64(EXP, GOT)` | `EXPECT_EQ_I64(EXP, GOT)` | `greatest_i64_t` (`%I64d` on MSVC, `%lld` / `%ld` elsewhere) |
+| `ASSERT_EQ_U64(EXP, GOT)` | `EXPECT_EQ_U64(EXP, GOT)` | `greatest_u64_t` (`%I64u` on MSVC, `%llu` / `%lu` elsewhere) |
+| `ASSERT_EQ_SIZE(EXP, GOT)` | `EXPECT_EQ_SIZE(EXP, GOT)` | `size_t` (`%Iu` on MSVC, `%lu` via `greatest_size_fmt_t` elsewhere) |
+| `ASSERT_EQ_PTR(EXP, GOT)` | `EXPECT_EQ_PTR(EXP, GOT)` | `const void *` (`%p`) |
+| `ASSERT_NULL(PTR)` / `ASSERT_NOT_NULL(PTR)` | `EXPECT_NULL` / `EXPECT_NOT_NULL` | Checks `PTR == NULL` / `PTR != NULL` |
+| `ASSERT_OK(RC)` | `EXPECT_OK(RC)` | Checks `(int)(RC) == 0` (`GREATEST_ERR_SUCCESS` or any `0`-success enum) |
+
+### IEEE-754 `NaN`-Safe Floating-Point & 2D Box Geometry (Zero `-lm` Dependency)
+
+- `ASSERT_IN_RANGE(EXP, GOT, TOL)` / `EXPECT_IN_RANGE(EXP, GOT, TOL)`: Fails if any operand is `NaN`, if `TOL < 0`, or if `|EXP - GOT| > TOL`.
+- `ASSERT_FINITE(VAL)` / `EXPECT_FINITE(VAL)`: Pure IEEE-754 arithmetic check rejecting `NaN`, `+Inf`, and `-Inf` without `<math.h>`.
+- `ASSERT_NAN(VAL)` / `EXPECT_NAN(VAL)`: Passes if and only if `VAL` is IEEE-754 `NaN`.
+- `ASSERT_RECT_IN_RANGE(EXP_RECT, GOT_RECT, TOL)` / `EXPECT_RECT_IN_RANGE(...)`: Single-evaluates two `greatest_rect_t { GREATEST_FLOAT x, y, w, h; }` structs by value and compares all 4 coordinates within `+/- TOL`.
+
+### Strings, Non-NUL Spans, Multi-Line Caret Diffs & Memory Hexdumps
+
+- `ASSERT_STR_EQ(EXP, GOT)` / `ASSERT_STRN_EQ(EXP, GOT, SIZE)`: Null-terminated and prefix-bounded C string comparisons (safe with `NULL` pointers).
+- `ASSERT_STRCASE_EQ(EXP, GOT)`: ASCII case-insensitive C string equality.
+- `ASSERT_STR_CONTAINS(HAYSTACK, NEEDLE)` / `ASSERT_STR_PREFIX(...)` / `ASSERT_STR_SUFFIX(...)`: Substring, prefix, and suffix assertions.
+- `ASSERT_SPAN_EQ(EXP_P, EXP_L, GOT_P, GOT_L)` / `ASSERT_SPAN_CASE_EQ(...)`: Compares non-NUL-terminated slices (HTTP headers, lexer tokens, CSS spans) and prints escaped `\n`, `\r`, `\t`, `\xHH` output with `[len=N]`.
+- `ASSERT_STR_SPAN_EQ(EXP_STR, GOT_P, GOT_L)`: Compares a null-terminated expected C string against a non-NUL `(ptr, len)` span.
+- `ASSERT_TEXT_EQ(EXP, GOT)`: Zero-allocation, O(1)-stack (< 48 bytes) multi-line comparator that pinpoints the first divergence with `Line L, Col C`, renders `\r` and `\t` visibly for CRLF debugging, and prints a `^` column caret.
+- `ASSERT_MEM_EQ(EXP, GOT, SIZE)`: Raw byte comparison printing a 16-byte-wide ASCII + hex diff dump highlighting mismatched rows (`X`) and bytes (`<`).
+
+### Streaming `8.3` Golden Snapshots & RGBA8888 Framebuffer Heatmaps
+
+- `ASSERT_SNAPSHOT_TEXT(PATH, STR)` & `ASSERT_SNAPSHOT_BIN(PATH, DATA, LEN)` (`#if GREATEST_USE_SNAPSHOTS`):
+  Streams files in **64-byte stack chunks** (zero heap usage, FAT16 `8.3` filename compatible, using `fopen_s` on MSVC). Pass `-u` or `--update-snapshots` on the CLI (or call `greatest_set_update_snapshots(1)`) to create/update golden files.
+- `ASSERT_PIXELS_NEAR(&EXP_IMG, &GOT_IMG, MAX_CHANNEL_DELTA, MAX_BAD_PIXELS)` (`#if GREATEST_USE_DISPLAY`, disabled automatically on headless MS-DOS):
+  Compares two `greatest_image_view_t { const unsigned char *rgba; unsigned int width, height, stride; }` views. When more than `MAX_BAD_PIXELS` exceed `MAX_CHANNEL_DELTA`, prints the dirty bounding box `(min_x,min_y)..(max_x,max_y)`, maximum channel delta, and a `16x8` ASCII error-intensity heatmap (` .:-=+*#%@`).
+- `ASSERT_COMPLETED_WITHIN_MS(MAX_MS, STMT)`: Measures `STMT` via `greatest_wall_time_ms()` (Win32 `QueryPerformanceCounter` without `<windows.h>`, or `clock()` elsewhere) and fails if elapsed time exceeds `MAX_MS`.
+
+---
+
+## First-Class OOM Mocking, Leak Tracking & Exhaustive Fault Sweeps
+
+`greatest.h` includes a deterministic fault-injecting heap tracker (`greatest_oom_info_t`, sized to `32` live slots on 16-bit MS-DOS and `128` on 32/64-bit targets, overridable via `GREATEST_OOM_TRACK_SLOTS`) and an enum-percolating allocator vtable (`greatest_allocator_t`).
+
+### Exhaustive `1..N` OOM Sweep Example
+
+`greatest_run_oom_sweep()` (exposed via `RUN_OOM_TEST(cb, udata, sticky)` and `ASSERT_OOM_SWEEP(cb, udata, sticky)`) executes:
+1. **Pass `0` (OOM disabled):** Runs `cb(udata)`, requires `GREATEST_ERR_SUCCESS`, records baseline allocation count `N`, and verifies zero leaks and zero invalid frees.
+2. **Passes `1 .. N` (dynamically extending if recovery paths allocate):** Injects OOM at allocation `k` (either `sticky = 1` failing all subsequent allocations, or `sticky = 0` single-shot), requires `cb(udata)` to return either `GREATEST_ERR_OUT_OF_MEMORY` or `GREATEST_ERR_SUCCESS`, and enforces **zero leaked blocks and zero double/untracked frees** on every single unwind branch!
+
+```c
+static greatest_err_t build_packet_pair(void *udata) {
+  greatest_allocator_t alloc;
+  void *hdr = NULL;
+  void *body = NULL;
+  size_t body_sz = udata != NULL ? *(const size_t *)udata : 64U;
+  greatest_err_t rc = greatest_oom_get_allocator(&alloc);
+  if (rc != GREATEST_ERR_SUCCESS) {
+    return rc;
+  }
+  rc = alloc.alloc_fn(16U, alloc.udata, &hdr);
+  if (rc != GREATEST_ERR_SUCCESS) {
+    return rc;
+  }
+  rc = alloc.calloc_fn(body_sz, 1U, alloc.udata, &body);
+  if (rc != GREATEST_ERR_SUCCESS) {
+    greatest_err_t free_rc = alloc.free_fn(hdr, alloc.udata);
+    return free_rc != GREATEST_ERR_SUCCESS ? free_rc : rc;
+  }
+  rc = alloc.free_fn(body, alloc.udata);
+  if (rc != GREATEST_ERR_SUCCESS) {
+    return rc;
+  }
+  return alloc.free_fn(hdr, alloc.udata);
+}
+
+TEST oom_resilience_and_budgets(void) {
+  size_t payload_len = 128U;
+  void *tmp = NULL;
+  greatest_err_t rc = greatest_oom_reset();
+  ASSERT_OK(rc);
+
+  /* Sweep all 1..N allocation failure points in both sticky and transient modes */
+  ASSERT_OOM_SWEEP(build_packet_pair, &payload_len, 1);
+  ASSERT_OOM_SWEEP(build_packet_pair, &payload_len, 0);
+
+  /* Direct tracked allocation macros & heap budget assertions */
+  rc = greatest_oom_reset();
+  ASSERT_OK(rc);
+  ASSERT_MAX_ALLOCS(1UL, {
+    rc = TRACK_ALLOC(64U, &tmp);
+    ASSERT_OK(rc);
+  });
+  ASSERT_MAX_PEAK_BYTES(64U, {
+    rc = TRACK_FREE(tmp);
+    ASSERT_OK(rc);
+  });
+  ASSERT_ZERO_ALLOCS({ payload_len += 1U; });
+  ASSERT_NO_LEAKS();
+  PASS();
+}
 ```
 
-(Note that `greenest` depends on a Unix-like environment.)
+Targeted fault rules can also be armed manually via `greatest_oom_fail_after(call_index, sticky)`, `greatest_oom_fail_every(period)`, `greatest_oom_set_max_single(max_bytes)`, `greatest_oom_set_budget(max_live_bytes)`, `greatest_oom_get_stats(&allocs, &frees, &live, &peak)`, and `greatest_oom_check_leaks()`.
 
-greatest itself doesn't have built-in coloring to stay small and portable.
+---
 
+## Lifecycle Hooks, Parametric C89 Tables & Mocking Primitives
 
-## TAP Format
+### Fixtures, LIFO `DEFER`, Breadcrumbs & `SKIP_IF`
 
-There is an awk script provided, `contrib/entapment`, that converts the
-verbose output from the default CLI test runner to TAP version 13
-format:
+- **Suite-level hooks:** `SET_SUITE_SETUP(cb, udata)` and `SET_SUITE_TEARDOWN(cb, udata)` run once per suite (`greatest_suite_lifecycle_cb` returning `greatest_err_t`).
+- **Per-test hooks:** `SET_SETUP(cb, udata)` and `SET_TEARDOWN(cb, udata)` run around each test (`greatest_setup_cb` / `greatest_teardown_cb` returning `greatest_err_t`).
+- **Per-test LIFO `DEFER(cb, udata)`:** Pushes up to `GREATEST_MAX_DEFERS` (`16` on 16-bit DOS, `32` elsewhere) cleanup callbacks drained in reverse order at test end—even after early-return `ASSERT*`, `SKIP()`, or `ASSERT_OR_LONGJMP()`.
+- **`CHECK_CALL(subtest_fn())` & `SCOPED_TRACE_BEGIN(label)` / `SCOPED_TRACE_END()`:** Unwinding `CHECK_CALL` failures automatically push `file:line` call-stack breadcrumbs printed beneath the `FAIL` banner.
+- **`SKIP_IF(cond, reason)`:** Dynamically skips tests when an optional OS/driver capability is absent.
 
-    ./example -v | contrib/entapment
+### Strict-C89 Parametric Tables (`RUN_TABLE`)
+
+Run table-driven struct arrays in pure ISO C89 without C99 variadic macros (`test_name_case_suffix` supports `-t` filtering and shuffling):
+
+```c
+typedef struct http_status_case {
+  const char *name;
+  int status;
+  int is_retryable;
+} http_status_case_t;
+
+TEST check_retryable_status(const http_status_case_t *row) {
+  int got = (row->status == 429 || row->status == 503);
+  ASSERT_EQ_INT(row->is_retryable, got);
+  PASS();
+}
+
+SUITE(http_table_suite) {
+  static const http_status_case_t rows[3] = {
+      {"ok_200", 200, 0},
+      {"rate_limit_429", 429, 1},
+      {"unavailable_503", 503, 1}};
+  RUN_TABLE(rows, 3U, name, check_retryable_status);
+  return GREATEST_ERR_SUCCESS;
+}
+```
+
+### Virtual Monotonic Clock, Chunked Fault Stream & Call-Sequence Spy Ring
+
+- **`greatest_vclock_t`:** Nanosecond-precision virtual monotonic clock (`greatest_vclock_init`, `greatest_vclock_advance_ms`, `greatest_vclock_advance_us`, `greatest_vclock_now_ms`, `greatest_vclock_cmp`) for testing retry backoffs, idle evictions, and animation frames in `0 ms` wall time.
+- **`greatest_mock_stream_t`:** Zero-allocation in-memory duplex stream (`greatest_mock_stream_init`, `greatest_mock_stream_set_chunking`, `greatest_mock_stream_inject_fault`, `greatest_mock_stream_read`, `greatest_mock_stream_write`, `greatest_mock_stream_remaining`) for testing 1-byte/N-byte partial TCP reads/writes and deterministic `GREATEST_ERR_IO` mid-stream resets.
+- **`greatest_spy_t`:** Fixed-ring call-sequence recorder (`greatest_spy_init`, `greatest_spy_clear`, `greatest_spy_record`, `ASSERT_SPY_SEQ`, `ASSERT_SPY_CSV(&spy, "BEGIN,INSERT,COMMIT")`) for verifying middleware, SQL transaction, and UI widget lifecycle ordering with zero heap allocations.
+
+---
+
+## CLI Options, Native Structured Reporters & Threading
+
+```text
+Usage: (test_runner) [-hlfavexu] [-s SUITE] [-t TEST] [-x EXCLUDE] [-S SEED] [-R COUNT]
+  -h, --help  print this Help
+  -l          List suites and tests, then exit (dry run)
+  -f          Stop runner after first failure
+  -a          Abort on first failure (implies -f)
+  -v          Verbose output (-vv enables PRNG LCG debug diagnostics)
+  -s SUITE    only run suites containing substring SUITE
+  -t TEST     only run tests containing substring TEST
+  -e          only run exact name match for -s or -t
+  -x EXCLUDE  exclude tests containing substring EXCLUDE
+  -u          Update golden snapshot files instead of comparing
+  -S SEED     override shuffle PRNG seed
+  -R COUNT    set repeat iteration count (1..65535)
+  --color     enable ANSI color output
+  --ctest-dart  emit CTest/CDash <DartMeasurement> summary tags
+  --tap       emit streaming TAP v13 report
+  --tap14 [--tap14-file PATH]         emit TAP v14 report (YAML diagnostics)
+  --junit [--junit-file PATH]         emit JUnit XML report
+  --sonarqube [--sonarqube-file PATH] emit SonarQube Generic Execution XML
+  --subunit [--subunit-file PATH]     emit Subunit v1 streaming text
+  --dejagnu [--dejagnu-file PATH]     emit DejaGnu toolchain summary
+  --teamcity                          emit TeamCity / CLion service messages
+  --github                            emit GitHub Actions workflow commands
+  --json [--json-file PATH]           emit streaming JSON report
+  --ctrf [--ctrf-file PATH]           emit CTRF JSON report
+  --gtest-json [--gtest-json-file PATH] emit GoogleTest-compatible JSON
+  --sarif [--sarif-file PATH]         emit SARIF v2.1.0 JSON
+```
+
+All arguments after `--` are ignored by `greatest_parse_options()`.
+
+### Built-In Zero-Allocation C89 Reporting Formats (`greatest_output_fmt_t`)
+
+Every reporter streams directly to `stdout` (or a file via `--<fmt>-file <path>` / `greatest_open_report_file(path, fmt)`) in **O(1) stack memory with zero heap allocations**, making all 13 formats compatible with 16-bit OpenWatcom MS-DOS (64 KiB `DGROUP`, FAT16 `8.3` report filenames), Windows MSVC (`fopen_s` / `fprintf_s`), Linux, and macOS:
+
+| `greatest_output_fmt_t` | CLI Flags | Ecosystem & Wire Format |
+| :--- | :--- | :--- |
+| `GREATEST_OUTPUT_CLASSIC` | *(default)*, `--color`, `--ctest-dart` | Classic dot/verbose summary with optional ANSI colors and CDash `<DartMeasurement>` metrics |
+| `GREATEST_OUTPUT_TAP` | `--tap` | TAP v13 (`TAP version 13`, `ok` / `not ok`, `# SKIP`, `1..N`) for `prove`, Meson, Automake |
+| `GREATEST_OUTPUT_TAP14` | `--tap14`, `--tap14-file PATH` | TAP v14 (`TAP version 14`) with `# Subtest:` headers and indented YAML (`---` / `...`) failure diagnostics |
+| `GREATEST_OUTPUT_JUNIT` | `--junit`, `--junit-file PATH` | JUnit `<testsuites>/<testsuite>/<testcase>` XML for Jenkins, GitLab CI, CircleCI, Azure Pipelines |
+| `GREATEST_OUTPUT_SONARQUBE` | `--sonarqube`, `--sonarqube-file PATH` | SonarQube Generic Test Execution `<testExecutions version="1">` XML for `sonar-cfamily` |
+| `GREATEST_OUTPUT_SUBUNIT` | `--subunit`, `--subunit-file PATH` | Subunit v1 streaming protocol (`test:`, `success:`, `failure: ... [ ... ]`, `skip:`) for `libsubunit` / `testr` |
+| `GREATEST_OUTPUT_DEJAGNU` | `--dejagnu`, `--dejagnu-file PATH` | GNU Toolchain (`PASS:`, `FAIL:`, `UNSUPPORTED:` + `# of expected passes`) for GCC/GDB/Binutils/Newlib rigs |
+| `GREATEST_OUTPUT_TEAMCITY` | `--teamcity` | JetBrains `##teamcity[...]` service messages (`|`-escaped) for live test trees in CLion, ReSharper C++, TeamCity |
+| `GREATEST_OUTPUT_GITHUB` | `--github` | GitHub Actions `::group::`, `::error file=...,line=...,title=...::`, and `::notice` PR annotations (`%`-escaped) |
+| `GREATEST_OUTPUT_JSON` | `--json`, `--json-file PATH` | Compact RFC 8259 streaming `{"tests":[...],"summary":{...}}` JSON |
+| `GREATEST_OUTPUT_CTRF` | `--ctrf`, `--ctrf-file PATH` | Common Test Report Format (`"reportFormat":"CTRF"`, `results.tool`, `results.tests[]`, `results.summary`) |
+| `GREATEST_OUTPUT_GTEST_JSON` | `--gtest-json`, `--gtest-json-file PATH` | GoogleTest `AllTests`/`testsuites` JSON for VS Code C++ TestMate, CLion, and Qt Creator importers |
+| `GREATEST_OUTPUT_SARIF` | `--sarif`, `--sarif-file PATH` | OASIS SARIF v2.1.0 JSON mapping failed/skipped tests to `artifactLocation.uri` & `region.startLine` |
+
+### CTest / CDash `<DartMeasurement>` Metrics
+
+Enable automatic summary `<DartMeasurement>` tags (`Assertions`, `OomTotalAllocs`, `OomPeakLiveBytes`) via `--ctest-dart` or `greatest_set_ctest_dart(1)`, or emit custom per-test telemetry inline in pure C89:
+
+```c
+TEST bench_parser_throughput(void) {
+  greatest_err_t rc = greatest_emit_dart_int("ParsedRequests", 4096);
+  ASSERT_OK(rc);
+  rc = greatest_emit_dart_float("ThroughputMBps", 812.5);
+  ASSERT_OK(rc);
+  rc = greatest_emit_dart_text("SimdBackend", "portable-c89");
+  ASSERT_OK(rc);
+  PASS();
+}
+```
+
+### Embedded / Library Mode & Multi-Threaded Context Swapping
+
+- **Without CLI Runner (`example_no_runner.c`):** Call `greatest_init()`, configure filters/formatters (`greatest_set_output_format`, `greatest_set_report_stream`, `greatest_open_report_file`, `greatest_set_ctest_dart`, `greatest_set_verbosity`, `greatest_set_color`), emit optional telemetry (`greatest_emit_dart_int` / `greatest_emit_dart_float` / `greatest_emit_dart_text`), execute suites/tests, and inspect `greatest_print_report()` + `greatest_get_report(&report)`.
+- **Off-Stack Context Isolation & Locking:** Allocate isolated runner contexts on the heap via `greatest_alloc_run_info(&ctx)` / `greatest_free_run_info(ctx)`, swap active contexts via `greatest_swap_run_info(ctx, &prev)`, and serialize concurrent runner operations without `<windows.h>` using `greatest_lock_acquire()` / `greatest_lock_release()`.
+
+---
+
+## Compile-Time Configuration Macros
+
+Define any of the following macros **before** `#include "greatest.h"` to customize behavior:
+
+| Macro | Default | Purpose |
+| :--- | :--- | :--- |
+| `GREATEST_IMPLEMENTATION` | *(undefined)* | Instantiates all `greatest` function & global definitions in the current TU |
+| `GREATEST_USE_ABBREVS` | `1` | Exposes unprefixed aliases (`TEST`, `SUITE`, `ASSERT_EQ_INT`, `EXPECT_*`, `DEFER`, etc.) |
+| `GREATEST_USE_TIME` | `0` on Emscripten, `1` elsewhere | Enables `<time.h>` / `clock()` elapsed timers |
+| `GREATEST_USE_LONGJMP` | `0` | Enables `<setjmp.h>` and `ASSERT_OR_LONGJMP` / `FAIL_WITH_LONGJMP` |
+| `GREATEST_USE_DISPLAY` | `0` on MS-DOS, `1` elsewhere | Enables `ASSERT_PIXELS_NEAR` / `EXPECT_PIXELS_NEAR` RGBA8888 macros |
+| `GREATEST_USE_SNAPSHOTS` | `1` | Enables `ASSERT_SNAPSHOT_TEXT` / `ASSERT_SNAPSHOT_BIN` macros |
+| `GREATEST_COMPACT_ASSERT_STRINGS` | `1` on 16-bit Watcom DOS, `0` elsewhere | Passes `NULL` instead of `#EXP` string literals to conserve 16-bit `DGROUP` |
+| `GREATEST_SINGLE_THREADED` | `0` (`1` when `GREATEST_THREADING=Single`) | Replaces atomic spinlock intrinsics with non-atomic single-threaded exchange |
+| `GREATEST_FLOAT` / `GREATEST_FLOAT_FMT` | `double` / `"%g"` | Floating-point type and `printf` format used by float/rect assertions |
+| `GREATEST_TESTNAME_BUF_SIZE` | `128` | Byte capacity of `greatest_info.name_buf` |
+| `GREATEST_OOM_TRACK_SLOTS` | `32` (DOS) / `128` (32/64-bit) | Maximum simultaneously live allocations tracked by `greatest_oom_*` |
+| `GREATEST_OOM_MAX_SWEEP_STEPS` | `512UL` (DOS) / `4096UL` | Iteration safety ceiling for `greatest_run_oom_sweep()` |
+| `GREATEST_MAX_DEFERS` | `16` (DOS) / `32` | Per-test LIFO `DEFER` callback capacity |
+| `GREATEST_MAX_TRACE_DEPTH` | `8` | `CHECK_CALL` / `SCOPED_TRACE` failure breadcrumb stack capacity |
+| `GREATEST_SPY_MAX_EVENTS` | `32` (DOS) / `64` | `greatest_spy_t` event ring capacity |
+| `GREATEST_STDOUT` / `GREATEST_STDERR` | `stdout` / `stderr` | Default output and diagnostic `FILE *` streams |
+| `GREATEST_FPRINTF` / `GREATEST_PRINTF` / `GREATEST_FFLUSH` | Safe CRT on MSVC, C89 stdio elsewhere | Overridable formatted output and stream flush hooks |
+| `GREATEST_MALLOC` / `GREATEST_REALLOC` / `GREATEST_FREE` | `malloc` / `realloc` / `free` | Overridable underlying heap primitives |
+| `GREATEST_FOPEN_READ` / `GREATEST_FOPEN_WRITE` / `GREATEST_FREAD` / `GREATEST_FWRITE` / `GREATEST_FERROR` / `GREATEST_FCLOSE` | `fopen_s` on MSVC, `fopen`/`fread`/... elsewhere | Overridable binary file I/O hooks for snapshots and report files |
+| `GREATEST_CLOCK` / `GREATEST_EXIT` / `GREATEST_ABORT` | `clock()` / `exit()` / `abort()` | Overridable clock and termination hooks for deterministic harness self-testing |
+
+---
+
+## Modular Header Architecture & Contributor Workflow
+
+While downstream projects consume the standalone committed [greatest.h](file:///Users/samuel/repos/greatest/greatest.h) directly, maintainers edit the single-responsibility modular headers under `include/greatest/` (`01_prologue.h` through `14_epilogue.h`) and regenerate `greatest.h` via pure native CMake in [amalgamate.cmake](file:///Users/samuel/repos/greatest/cmake/amalgamate.cmake):
+
+```sh
+cmake -P cmake/amalgamate.cmake
+fd -eh -ec -x clang-format -i --style=LLVM
+cmake -DGREATEST_AMALGAMATE_CHECK=ON -P cmake/amalgamate.cmake
+python3 scripts/update_shields.py
+```
+
+Legacy Unix pipeline helpers (`contrib/greenest` and `contrib/entapment`) remain included in `contrib/` alongside all 13 native built-in C89 reporters.
+
+## License
+
+Released under the [ISC License](https://opensource.org/licenses/ISC). Copyright (c) 2011-2021 Scott Vokes `<vokes.s@gmail.com>` and contributors.

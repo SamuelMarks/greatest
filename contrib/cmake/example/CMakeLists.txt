@@ -34,6 +34,8 @@ _greatest_add_c_test("${PROJECT_NAME}_test_strncat_suite" FALSE
 )
 _greatest_add_c_test("${PROJECT_NAME}_test_cov_suite" FALSE
         "${PROJECT_SOURCE_DIR}/tests/test_greatest_coverage.c"
+        "${PROJECT_SOURCE_DIR}/tests/test_greatest_cov_oom_diffs.c"
+        "${PROJECT_SOURCE_DIR}/tests/test_greatest_cov_mocks_reporters.c"
 )
 _greatest_add_c_test("${PROJECT_NAME}_test_notime_suite" FALSE
         "${PROJECT_SOURCE_DIR}/tests/test_greatest_notime.c"
