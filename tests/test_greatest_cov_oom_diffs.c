@@ -559,6 +559,8 @@ TEST test_phase2_defer_expect_suite_hooks_and_trace(void) {
   ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
   rc = greatest_defer_push(sample_defer_cb, &tag_b);
   ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  rc = greatest_defer_push(greatest_defer_free_cb, GREATEST_MALLOC(8U));
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
   rc = greatest_defer_drain();
   ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
   ASSERT_EQ(2U, g_defer_logged);
@@ -708,8 +710,9 @@ TEST test_phase2_defer_expect_suite_hooks_and_trace(void) {
  */
 TEST inner_phase3_macros_test(void) {
   volatile double zero_d = 0.0;
-  double nan_v = zero_d / zero_d;
-  double pos_inf = 1.0 / zero_d;
+  double zero_num = 0.0;
+  double nan_v = 0.0;
+  double pos_inf = 0.0;
   int eval_a = 0;
   int eval_b = 0;
   int dummy_obj = 42;
@@ -723,6 +726,9 @@ TEST inner_phase3_macros_test(void) {
   greatest_image_view_t img_b;
 #endif
 
+  zero_num = zero_d;
+  nan_v = zero_num / zero_d;
+  pos_inf = 1.0 / zero_d;
   r1.x = 1.0;
   r1.y = 2.0;
   r1.w = 10.0;
@@ -840,7 +846,8 @@ TEST test_phase3_rich_assertions_diffs_snapshots_pixels(void) {
   static const char snap_file[] = "SNAP_01.TXT";
   greatest_run_info *saved = NULL;
   volatile double zero_d = 0.0;
-  double nan_v = zero_d / zero_d;
+  double zero_num = 0.0;
+  double nan_v = 0.0;
   greatest_rect_t ra;
   greatest_rect_t rb;
   unsigned char big_data[80];
@@ -856,6 +863,9 @@ TEST test_phase3_rich_assertions_diffs_snapshots_pixels(void) {
   int eq = 0;
   size_t k = 0U;
   greatest_err_t rc = GREATEST_ERR_SUCCESS;
+
+  zero_num = zero_d;
+  nan_v = zero_num / zero_d;
 
   rc = greatest_alloc_run_info(&saved);
   ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
@@ -1337,13 +1347,21 @@ TEST test_phase3_rich_assertions_diffs_snapshots_pixels(void) {
   PASS();
 }
 
-/**
- * @brief OOM, lifecycle hooks, and rich assertion/diff coverage suite.
- * @return GREATEST_ERR_SUCCESS.
- */
+/** @brief OOM, lifecycle hooks, and rich assertion/diff coverage suite. */
 SUITE(coverage_oom_diffs_suite) {
   RUN_TEST(test_phase1_oom_allocator_and_sweep);
   RUN_TEST(test_phase2_defer_expect_suite_hooks_and_trace);
   RUN_TEST(test_phase3_rich_assertions_diffs_snapshots_pixels);
-  return GREATEST_ERR_SUCCESS;
+}
+
+/**
+ * @brief Entry point for OOM, lifecycle, and rich-diff coverage test binary.
+ * @param argc Command-line argument count.
+ * @param argv Command-line argument vector.
+ * @return 0 when all OOM and diff coverage tests pass.
+ */
+int main(int argc, char **argv) {
+  GREATEST_MAIN_BEGIN();
+  RUN_SUITE(coverage_oom_diffs_suite);
+  GREATEST_MAIN_END();
 }

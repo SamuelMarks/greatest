@@ -25,32 +25,15 @@ GREATEST_MAIN_DEFS();
  */
 int main(void) {
   struct greatest_report_t report;
-  greatest_err_t rc;
 
-  rc = greatest_init();
-  if (rc != GREATEST_ERR_SUCCESS) {
-    GREATEST_FPRINTF(stderr, "greatest_init failed: " GREATEST_INT_FMT "\n",
-                     (int)rc);
-    return EXIT_FAILURE;
-  }
+  GREATEST_INIT();
 
   RUN_TEST(standalone_pass);
 
   GREATEST_PRINTF("\nStandard report, as printed by greatest:\n");
-  rc = greatest_print_report();
-  if (rc != GREATEST_ERR_SUCCESS) {
-    GREATEST_FPRINTF(stderr,
-                     "greatest_print_report failed: " GREATEST_INT_FMT "\n",
-                     (int)rc);
-    return EXIT_FAILURE;
-  }
+  GREATEST_PRINT_REPORT();
 
-  rc = greatest_get_report(&report);
-  if (rc != GREATEST_ERR_SUCCESS) {
-    GREATEST_FPRINTF(
-        stderr, "greatest_get_report failed: " GREATEST_INT_FMT "\n", (int)rc);
-    return EXIT_FAILURE;
-  }
+  GREATEST_GET_REPORT(&report);
 
   GREATEST_PRINTF("\nCustom report:\n");
   GREATEST_PRINTF(
@@ -58,5 +41,5 @@ int main(void) {
       ", skip " GREATEST_UINT_FMT ", assertions " GREATEST_UINT_FMT "\n",
       report.passed, report.failed, report.skipped, report.assertions);
 
-  return report.failed > 0U ? 1 : 0;
+  return ALL_PASSED() ? 0 : 1;
 }

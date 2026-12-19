@@ -66,6 +66,9 @@
 #define GREATEST_FERROR(FP) mock_ferror(FP)
 /** @brief Redirect greatest stream closes through mock_fclose. */
 #define GREATEST_FCLOSE(FP) mock_fclose(FP)
+/** @brief Redirect greatest env lookups through mock_getenv_buf. */
+#define GREATEST_GETENV_BUF(NAME, BUF, BUF_SZ)                                 \
+  mock_getenv_buf((NAME), (BUF), (BUF_SZ))
 
 #ifdef __cplusplus
 extern "C" {
@@ -159,6 +162,14 @@ int mock_ferror(FILE *fp);
  */
 int mock_fclose(FILE *fp);
 
+/**
+ * @brief Mockable zero-allocation environment variable lookup hook.
+ * @param name Environment variable name.
+ * @param buf Destination stack buffer.
+ * @param buf_sz Capacity of buf in bytes.
+ */
+void mock_getenv_buf(const char *name, char *buf, size_t buf_sz);
+
 #include "greatest.h"
 /* clang-format on */
 
@@ -219,6 +230,18 @@ extern int g_mock_ferror_flag;
 extern int g_mock_fclose_fail_countdown;
 
 /**
+ * @brief Clear all mocked environment variable entries.
+ */
+void mock_env_clear(void);
+
+/**
+ * @brief Set a mocked environment variable entry (NULL value removes it).
+ * @param name Environment variable key pointer (stored by reference).
+ * @param value Environment variable value pointer (stored by reference).
+ */
+void mock_env_set(const char *name, const char *value);
+
+/**
  * @brief Reset capture buffer and enable off-console output capture.
  * @return GREATEST_ERR_SUCCESS.
  */
@@ -230,11 +253,11 @@ NO_DISCARD greatest_err_t begin_capture(void);
  */
 NO_DISCARD greatest_err_t end_capture(void);
 
-/**
- * @brief Sample suite callback incrementing g_suite_hits.
- * @return GREATEST_ERR_SUCCESS.
- */
-NO_DISCARD greatest_err_t sample_suite_cb(void);
+/** @brief Sample suite callback incrementing g_suite_hits. */
+void sample_suite_cb(void);
+
+/** @brief External core runner coverage suite. */
+SUITE_EXTERN(coverage_suite);
 
 /** @brief External OOM, lifecycle, and rich-diff coverage suite. */
 SUITE_EXTERN(coverage_oom_diffs_suite);

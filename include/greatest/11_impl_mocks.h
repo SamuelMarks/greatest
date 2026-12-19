@@ -259,11 +259,11 @@ greatest_spy_print_actual(const greatest_spy_t *spy) {
       return GREATEST_ERR_FAILURE;
     }
   }
-  if (GREATEST_FPRINTF(GREATEST_STDOUT,
-                       "\" (count=" GREATEST_SIZE_FMT
-                       ", dropped=" GREATEST_SIZE_FMT ")\n",
-                       (greatest_size_fmt_t)spy->count,
-                       (greatest_size_fmt_t)spy->dropped) < 0) {
+  if (GREATEST_FPRINTF_EXT(GREATEST_STDOUT,
+                           "\" (count=" GREATEST_SIZE_FMT
+                           ", dropped=" GREATEST_SIZE_FMT ")\n",
+                           (greatest_size_fmt_t)spy->count,
+                           (greatest_size_fmt_t)spy->dropped) < 0) {
     return GREATEST_ERR_FAILURE;
   }
   return GREATEST_ERR_SUCCESS;

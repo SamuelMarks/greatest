@@ -5,253 +5,8 @@
  */
 
 /* clang-format off */
-/** @brief Instantiate full greatest implementation in this unit. */
-#define GREATEST_IMPLEMENTATION
 #include "test_cov_common.h"
 /* clang-format on */
-
-/** @brief Non-zero while capturing simulated runner output off-console. */
-int g_capture_output = 0;
-/** @brief Countdown until mock_fprintf returns -1 (0 = disabled). */
-int g_mock_fprintf_fail_countdown = 0;
-/** @brief Countdown until mock_fflush returns -1 (0 = disabled). */
-int g_mock_fflush_fail_countdown = 0;
-/** @brief Capture buffer storing recent mock_fprintf output. */
-char g_capture_buf[2048];
-/** @brief Current write offset in g_capture_buf. */
-size_t g_capture_len = 0;
-
-/** @brief Non-zero when g_mock_exit_jmp is armed to intercept exit(). */
-int g_intercept_exit = 0;
-/** @brief Last exit status code captured by mock_exit(). */
-int g_last_exit_code = -999;
-/** @brief Jump buffer restored by mock_exit(). */
-jmp_buf g_mock_exit_jmp;
-
-/** @brief Non-zero when g_mock_abort_jmp is armed to intercept abort(). */
-int g_intercept_abort = 0;
-/** @brief Count of intercepted abort() invocations. */
-int g_abort_count = 0;
-/** @brief Jump buffer restored by mock_abort(). */
-jmp_buf g_mock_abort_jmp;
-
-/** @brief Countdown until mock_clock() returns (clock_t)-1 (0 = disabled). */
-int g_mock_clock_fail_countdown = 0;
-/** @brief Monotonic simulated tick counter for mock_clock(). */
-clock_t g_mock_clock_ticks = 100;
-
-/** @brief Countdown until mock_malloc() returns NULL (0 = disabled). */
-int g_mock_oom_countdown = 0;
-/** @brief Total mock_malloc() calls observed. */
-unsigned int g_malloc_calls = 0;
-/** @brief Total mock_free() calls observed. */
-unsigned int g_free_calls = 0;
-
-/** @brief Counter tracking setup callback invocations. */
-unsigned int g_setup_hits = 0;
-/** @brief Counter tracking teardown callback invocations. */
-unsigned int g_teardown_hits = 0;
-/** @brief Counter tracking dummy suite callback invocations. */
-unsigned int g_suite_hits = 0;
-/** @brief Countdown controlling custom print_cb failure injection. */
-int g_custom_print_fail_on = 0;
-/** @brief Countdown until mock_fopen_write() sets *out_fp = NULL (0 = off). */
-int g_mock_fopen_fail_countdown = 0;
-/** @brief Non-zero to force mock_fread() to return 0 and arm ferror. */
-int g_mock_fread_fail = 0;
-/** @brief Countdown until mock_fwrite() returns 0 (0 = disabled). */
-int g_mock_fwrite_fail_countdown = 0;
-/** @brief Non-zero to force mock_ferror() to return 1. */
-int g_mock_ferror_flag = 0;
-/** @brief Countdown until mock_fclose() returns EOF (0 = disabled). */
-int g_mock_fclose_fail_countdown = 0;
-
-int mock_fprintf(FILE *stream, const char *fmt, ...) {
-  va_list ap;
-  int rc = 0;
-  if (g_mock_fprintf_fail_countdown > 0) {
-    g_mock_fprintf_fail_countdown--;
-    if (g_mock_fprintf_fail_countdown == 0) {
-      return -1;
-    }
-  }
-  va_start(ap, fmt);
-  if (g_capture_output) {
-    static char tmp[2048];
-    size_t avail = 0;
-    size_t copy_len = 0;
-#if defined(_MSC_VER)
-    rc = _vsnprintf_s(tmp, sizeof(tmp), _TRUNCATE, fmt, ap);
-    if (rc < 0) {
-      tmp[sizeof(tmp) - 1] = '\0';
-      rc = (int)strlen(tmp);
-    }
-#else
-    /* Format strings in greatest.h are short bounded diagnostic chunks. */
-    rc = vsprintf(tmp, fmt, ap);
-#endif
-    if (rc > 0 && g_capture_len + 1U < sizeof(g_capture_buf)) {
-      greatest_err_t cp_rc;
-      avail = sizeof(g_capture_buf) - g_capture_len - 1U;
-      copy_len = (size_t)rc < avail ? (size_t)rc : avail;
-      cp_rc = GREATEST_MEMCPY(&g_capture_buf[g_capture_len], avail + 1U, tmp,
-                              copy_len);
-      if (cp_rc != GREATEST_ERR_SUCCESS) {
-        va_end(ap);
-        return -1;
-      }
-      g_capture_len += copy_len;
-      g_capture_buf[g_capture_len] = '\0';
-    }
-  } else {
-#if defined(_MSC_VER)
-    rc = vfprintf_s(stream, fmt, ap);
-#else
-    rc = vfprintf(stream, fmt, ap);
-#endif
-  }
-  va_end(ap);
-  return rc;
-}
-
-int mock_fflush(FILE *stream) {
-  if (g_mock_fflush_fail_countdown > 0) {
-    g_mock_fflush_fail_countdown--;
-    if (g_mock_fflush_fail_countdown == 0) {
-      return -1;
-    }
-  }
-  if (g_capture_output) {
-    return 0;
-  }
-  return fflush(stream);
-}
-
-MOCK_NORETURN void mock_exit(int code) {
-  g_last_exit_code = code;
-  if (g_intercept_exit) {
-    longjmp(g_mock_exit_jmp, 1);
-  }
-  exit(code);
-}
-
-MOCK_NORETURN void mock_abort(void) {
-  g_abort_count++;
-  if (g_intercept_abort) {
-    longjmp(g_mock_abort_jmp, 1);
-  }
-  abort();
-}
-
-clock_t mock_clock(void) {
-  if (g_mock_clock_fail_countdown > 0) {
-    g_mock_clock_fail_countdown--;
-    if (g_mock_clock_fail_countdown == 0) {
-      return ((clock_t)(-1));
-    }
-  }
-  g_mock_clock_ticks += (clock_t)10;
-  return g_mock_clock_ticks;
-}
-
-void *mock_malloc(size_t sz) {
-  g_malloc_calls++;
-  if (g_mock_oom_countdown > 0) {
-    g_mock_oom_countdown--;
-    if (g_mock_oom_countdown == 0) {
-      return NULL;
-    }
-  }
-  return malloc(sz);
-}
-
-void mock_free(void *ptr) {
-  g_free_calls++;
-  free(ptr);
-}
-
-void mock_fopen_write(FILE **out_fp, const char *path) {
-  if (g_mock_fopen_fail_countdown > 0) {
-    g_mock_fopen_fail_countdown--;
-    if (g_mock_fopen_fail_countdown == 0) {
-      *out_fp = NULL;
-      return;
-    }
-  }
-#if defined(_MSC_VER)
-  if (fopen_s(out_fp, path, "wb") != 0) {
-    *out_fp = NULL;
-  }
-#else
-#if defined(__WATCOMC__) && GREATEST_IS_MSDOS
-  remove(path);
-#endif
-  *out_fp = fopen(path, "wb");
-#endif
-}
-
-size_t mock_fread(void *buf, size_t sz, size_t n, FILE *fp) {
-  if (g_mock_fread_fail) {
-    g_mock_ferror_flag = 1;
-    return 0U;
-  }
-  return fread(buf, sz, n, fp);
-}
-
-size_t mock_fwrite(const void *buf, size_t sz, size_t n, FILE *fp) {
-  if (g_mock_fwrite_fail_countdown > 0) {
-    g_mock_fwrite_fail_countdown--;
-    if (g_mock_fwrite_fail_countdown == 0) {
-      return 0U;
-    }
-  }
-  return fwrite(buf, sz, n, fp);
-}
-
-int mock_ferror(FILE *fp) {
-  if (g_mock_ferror_flag != 0) {
-    return 1;
-  }
-  return ferror(fp);
-}
-
-int mock_fclose(FILE *fp) {
-  int real_rc = fclose(fp);
-  if (g_mock_fclose_fail_countdown > 0) {
-    g_mock_fclose_fail_countdown--;
-    if (g_mock_fclose_fail_countdown == 0) {
-      return EOF;
-    }
-  }
-  return real_rc;
-}
-
-/**
- * @brief Reset capture buffer and enable off-console output capture.
- * @return GREATEST_ERR_SUCCESS.
- */
-NO_DISCARD greatest_err_t begin_capture(void) {
-  g_capture_len = 0;
-  g_capture_buf[0] = '\0';
-  g_capture_output = 1;
-  return GREATEST_ERR_SUCCESS;
-}
-
-/**
- * @brief Disable off-console output capture and clear fault counters.
- * @return GREATEST_ERR_SUCCESS.
- */
-NO_DISCARD greatest_err_t end_capture(void) {
-  g_capture_output = 0;
-  g_mock_fprintf_fail_countdown = 0;
-  g_mock_fflush_fail_countdown = 0;
-  g_mock_clock_fail_countdown = 0;
-  g_mock_oom_countdown = 0;
-  g_mock_fopen_fail_countdown = 0;
-  g_intercept_exit = 0;
-  g_intercept_abort = 0;
-  return GREATEST_ERR_SUCCESS;
-}
 
 /**
  * @brief Sample setup callback incrementing g_setup_hits.
@@ -299,20 +54,9 @@ static greatest_err_t failing_teardown_cb(void *udata) {
   return udata == NULL ? GREATEST_ERR_FAILURE : GREATEST_ERR_NULL_ARG;
 }
 
-/**
- * @brief Sample suite callback incrementing g_suite_hits.
- * @return GREATEST_ERR_SUCCESS.
+/** @brief Failing suite callback used to test error percolation in run_suite.
  */
-NO_DISCARD greatest_err_t sample_suite_cb(void) {
-  g_suite_hits++;
-  return GREATEST_ERR_SUCCESS;
-}
-
-/**
- * @brief Failing suite callback used to test error percolation in run_suite.
- * @return GREATEST_ERR_FAILURE.
- */
-static greatest_err_t failing_suite_cb(void) { return GREATEST_ERR_FAILURE; }
+static void failing_suite_cb(void) { SUITE_FAIL(GREATEST_ERR_FAILURE); }
 
 /**
  * @brief Always-unequal comparison callback for print failure tests.
@@ -1600,29 +1344,23 @@ TEST test_cli_exit_abort_and_clock_failures(void) {
   PASS();
 }
 
-/**
- * @brief Core runner coverage suite for greatest.h.
- * @return GREATEST_ERR_SUCCESS.
- */
+/** @brief Core runner coverage suite for greatest.h. */
 SUITE(coverage_suite) {
   RUN_TEST(test_oom_memcpy_and_alloc_run_info);
   RUN_TEST(test_name_match_and_buffering);
   RUN_TEST(test_runner_lifecycle_branches);
   RUN_TEST(test_type_callbacks_and_prng);
   RUN_TEST(test_cli_exit_abort_and_clock_failures);
-  return GREATEST_ERR_SUCCESS;
 }
 
 /**
- * @brief Entry point for exhaustive greatest.h coverage test binary.
+ * @brief Entry point for core runner greatest.h coverage test binary.
  * @param argc Command-line argument count.
  * @param argv Command-line argument vector.
- * @return 0 when all coverage tests pass.
+ * @return 0 when all core coverage tests pass.
  */
 int main(int argc, char **argv) {
   GREATEST_MAIN_BEGIN();
   RUN_SUITE(coverage_suite);
-  RUN_SUITE(coverage_oom_diffs_suite);
-  RUN_SUITE(coverage_mocks_reporters_suite);
   GREATEST_MAIN_END();
 }

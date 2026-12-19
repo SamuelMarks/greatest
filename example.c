@@ -91,46 +91,17 @@ typedef struct boxed_int {
   int i;
 } boxed_int;
 
-/**
- * @brief Callback used to check whether two boxed_ints are equal.
- * @param exp Pointer to expected boxed_int.
- * @param got Pointer to actual boxed_int.
- * @param udata Optional user closure (must be NULL).
- * @param out_equal Output pointer receiving non-zero if equal, 0 otherwise.
- * @return GREATEST_ERR_SUCCESS on success, or error code on invalid args.
- */
-static greatest_err_t boxed_int_equal_cb(const void *exp, const void *got,
-                                         void *udata, int *out_equal) {
+/** @brief Callback used to check whether two boxed_ints are equal. */
+EQUAL_CB(boxed_int_equal_cb, exp, got) {
   const boxed_int *ei = (const boxed_int *)exp;
   const boxed_int *gi = (const boxed_int *)got;
-  if (out_equal == NULL || ei == NULL || gi == NULL) {
-    return GREATEST_ERR_NULL_ARG;
-  }
-  if (udata != NULL) {
-    return GREATEST_ERR_FAILURE;
-  }
-  *out_equal = (ei->i == gi->i);
-  return GREATEST_ERR_SUCCESS;
+  return ei->i == gi->i;
 }
 
-/**
- * @brief Callback to print a boxed_int for mismatch diagnostics.
- * @param t Pointer to boxed_int to format.
- * @param udata Optional user closure (must be NULL).
- * @return GREATEST_ERR_SUCCESS on success, or error code on output failure.
- */
-static greatest_err_t boxed_int_printf_cb(const void *t, void *udata) {
+/** @brief Callback to print a boxed_int for mismatch diagnostics. */
+PRINTF_CB(boxed_int_printf_cb, t) {
   const boxed_int *bi = (const boxed_int *)t;
-  if (bi == NULL) {
-    return GREATEST_ERR_NULL_ARG;
-  }
-  if (udata != NULL) {
-    return GREATEST_ERR_FAILURE;
-  }
-  if (GREATEST_PRINTF("{" GREATEST_INT_FMT "}", bi->i) < 0) {
-    return GREATEST_ERR_FAILURE;
-  }
-  return GREATEST_ERR_SUCCESS;
+  return GREATEST_PRINTF("{" GREATEST_INT_FMT "}", bi->i);
 }
 
 /** @brief Type info callbacks for boxed_int with printing support. */
@@ -339,29 +310,17 @@ TEST expect_mem_equal(void) {
   PASS();
 }
 
-/**
- * @brief Convert enum foo_t integer values to human-readable strings.
- * @param v Integer representation of enum foo_t.
- * @param out_str Output pointer receiving string representation of v.
- * @return GREATEST_ERR_SUCCESS on success, or GREATEST_ERR_NULL_ARG if NULL.
- */
-static greatest_err_t foo_str(int v, const char **out_str) {
-  if (out_str == NULL) {
-    return GREATEST_ERR_NULL_ARG;
-  }
+/** @brief Convert enum foo_t integer values to human-readable strings. */
+ENUM_STR_CB(foo_str, v) {
   switch ((enum foo_t)v) {
   case FOO_1:
-    *out_str = "FOO_1";
-    return GREATEST_ERR_SUCCESS;
+    return "FOO_1";
   case FOO_2:
-    *out_str = "FOO_2";
-    return GREATEST_ERR_SUCCESS;
+    return "FOO_2";
   case FOO_3:
-    *out_str = "FOO_3";
-    return GREATEST_ERR_SUCCESS;
+    return "FOO_3";
   }
-  *out_str = "unknown";
-  return GREATEST_ERR_SUCCESS;
+  return "unknown";
 }
 
 /** @brief Counter tracking side effects in ASSERT_ENUM_EQ arguments. */
@@ -512,79 +471,27 @@ TEST lte_pass_and_fail(void) {
   PASS();
 }
 
-/**
- * @brief Setup callback tracing execution before each test.
- * @param arg Optional pointer to teardown status flag.
- * @return GREATEST_ERR_SUCCESS on success, or GREATEST_ERR_FAILURE on output
- * error.
- */
-static greatest_err_t trace_setup(void *arg) {
+/** @brief Setup callback tracing execution before each test. */
+SETUP_CB_ARG(trace_setup, arg) {
   int *flag = (int *)arg;
-  if (GREATEST_PRINTF("-- in setup callback\n") < 0) {
-    return GREATEST_ERR_FAILURE;
-  }
+  GREATEST_PRINTF("-- in setup callback\n");
   teardown_was_called = 0;
   if (flag != NULL) {
     *flag = 0;
   }
-  return GREATEST_ERR_SUCCESS;
 }
 
-/**
- * @brief Teardown callback tracing execution after each test.
- * @param arg Optional pointer to teardown status flag.
- * @return GREATEST_ERR_SUCCESS on success, or GREATEST_ERR_FAILURE on output
- * error.
- */
-static greatest_err_t trace_teardown(void *arg) {
+/** @brief Teardown callback tracing execution after each test. */
+TEARDOWN_CB_ARG(trace_teardown, arg) {
   int *flag = (int *)arg;
-  if (GREATEST_PRINTF("-- in teardown callback\n") < 0) {
-    return GREATEST_ERR_FAILURE;
-  }
+  GREATEST_PRINTF("-- in teardown callback\n");
   teardown_was_called = 1;
   if (flag != NULL) {
     *flag = 1;
   }
-  return GREATEST_ERR_SUCCESS;
 }
 
-/**
- * @brief Query and print verbosity level if verbose mode is enabled.
- * @return GREATEST_ERR_SUCCESS on success, or percolated error code.
- */
-static greatest_err_t check_verbosity(void) {
-  if (GREATEST_IS_VERBOSE()) {
-    unsigned int verbosity = 0;
-    greatest_err_t rc;
-    rc = greatest_get_verbosity(&verbosity);
-    if (rc != GREATEST_ERR_SUCCESS) {
-      GREATEST_FPRINTF(stderr,
-                       "greatest_get_verbosity failed: " GREATEST_INT_FMT "\n",
-                       (int)rc);
-      return rc;
-    }
-    GREATEST_PRINTF("greatest was run with verbosity level: " GREATEST_UINT_FMT
-                    "\n",
-                    verbosity);
-  }
-  return GREATEST_ERR_SUCCESS;
-}
-
-/**
- * @brief Test wrapper validating check_verbosity error percolation.
- * @return greatest_test_res status.
- */
-TEST test_verbosity_query(void) {
-  greatest_err_t rc;
-  rc = check_verbosity();
-  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
-  PASS();
-}
-
-/**
- * @brief Primary example test suite.
- * @return GREATEST_ERR_SUCCESS on success, or percolated error code.
- */
+/** @brief Primary example test suite. */
 SUITE(suite) {
   volatile int i = 0;
 #if defined(__DOS__) || defined(MSDOS)
@@ -593,7 +500,6 @@ SUITE(suite) {
   const int rand_iters = 200;
 #endif
   int arg = 0;
-  greatest_err_t rc;
   GREATEST_PRINTF("\nThis should have some failures:\n");
   for (i = 0; i < rand_iters; i++) {
     RUN_TEST(example_test_case);
@@ -619,14 +525,8 @@ SUITE(suite) {
 
   teardown_was_called = -1;
 
-  rc = greatest_set_setup_cb(trace_setup, &teardown_was_called);
-  if (rc != GREATEST_ERR_SUCCESS) {
-    return rc;
-  }
-  rc = greatest_set_teardown_cb(trace_teardown, &teardown_was_called);
-  if (rc != GREATEST_ERR_SUCCESS) {
-    return rc;
-  }
+  SET_SETUP(trace_setup, &teardown_was_called);
+  SET_TEARDOWN(trace_teardown, &teardown_was_called);
 
   RUN_TEST(teardown_example_PASS);
   assert(teardown_was_called);
@@ -639,8 +539,8 @@ SUITE(suite) {
   RUN_TEST(teardown_example_SKIP);
   assert(teardown_was_called);
 
-  GREATEST_SET_SETUP_CB(NULL, NULL);
-  GREATEST_SET_TEARDOWN_CB(NULL, NULL);
+  SET_SETUP(NULL, NULL);
+  SET_TEARDOWN(NULL, NULL);
 
   GREATEST_PRINTF("This should fail, but note the subfunction that failed.\n");
   RUN_TEST(example_using_subfunctions);
@@ -668,7 +568,11 @@ SUITE(suite) {
   RUN_TESTp(fail_via_FAIL_WITH_LONGJMP_if_0, 0);
 #endif
 
-  RUN_TEST(test_verbosity_query);
+  if (GREATEST_IS_VERBOSE()) {
+    GREATEST_PRINTF("greatest was run with verbosity level: " GREATEST_UINT_FMT
+                    "\n",
+                    GET_VERBOSITY());
+  }
 
   GREATEST_PRINTF("\nThis should fail:\n");
   RUN_TEST(expect_mem_equal);
@@ -689,7 +593,6 @@ SUITE(suite) {
   RUN_TEST(gte_pass_and_fail);
   RUN_TEST(lt_pass_and_fail);
   RUN_TEST(lte_pass_and_fail);
-  return GREATEST_ERR_SUCCESS;
 }
 
 /**

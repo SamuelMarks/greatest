@@ -24,12 +24,8 @@ TEST blah(void) { PASS(); }
  */
 TEST todo(void) { SKIPm("TODO"); }
 
-/**
- * @brief Suite definition in separate compilation unit.
- * @return GREATEST_ERR_SUCCESS.
- */
+/** @brief Suite definition in separate compilation unit. */
 GREATEST_SUITE(other_suite) {
   RUN_TEST(blah);
   RUN_TEST(todo);
-  return GREATEST_ERR_SUCCESS;
 }

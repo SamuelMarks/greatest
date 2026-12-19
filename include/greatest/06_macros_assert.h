@@ -607,9 +607,9 @@ extern "C" {
     greatest_info.assertions++;                                                \
     if (greatest_not_eq) {                                                     \
       GREATEST_FPRINTF(GREATEST_STDOUT, "\nExpected: ");                       \
-      GREATEST_FPRINTF(GREATEST_STDOUT, FMT, EXP);                             \
+      GREATEST_FPRINTF_EXT(GREATEST_STDOUT, FMT, EXP);                         \
       GREATEST_FPRINTF(GREATEST_STDOUT, "\n     Got: ");                       \
-      GREATEST_FPRINTF(GREATEST_STDOUT, FMT, GOT);                             \
+      GREATEST_FPRINTF_EXT(GREATEST_STDOUT, FMT, GOT);                         \
       GREATEST_FPRINTF(GREATEST_STDOUT, "\n");                                 \
       GREATEST_FAILm(MSG);                                                     \
     }                                                                          \
@@ -840,10 +840,11 @@ extern "C" {
     STMT;                                                                      \
     greatest_info.assertions++;                                                \
     if (greatest_info.oom.peak_bytes > (size_t)(MAX_BYTES)) {                  \
-      GREATEST_FPRINTF(GREATEST_STDOUT,                                        \
-                       "\nExpected peak <= " GREATEST_SIZE_FMT                 \
-                       " bytes\n     Got: " GREATEST_SIZE_FMT " bytes\n",      \
-                       (size_t)(MAX_BYTES), greatest_info.oom.peak_bytes);     \
+      GREATEST_FPRINTF_EXT(GREATEST_STDOUT,                                    \
+                           "\nExpected peak <= " GREATEST_SIZE_FMT             \
+                           " bytes\n     Got: " GREATEST_SIZE_FMT " bytes\n",  \
+                           (greatest_size_fmt_t)(size_t)(MAX_BYTES),           \
+                           (greatest_size_fmt_t)greatest_info.oom.peak_bytes); \
       GREATEST_FAILm(MSG);                                                     \
     }                                                                          \
   } while (GREATEST_WHILE_0)
@@ -895,9 +896,9 @@ extern "C" {
     volatile int greatest_t_neq = (greatest_t_exp != greatest_t_got);          \
     greatest_info.assertions++;                                                \
     if (greatest_t_neq) {                                                      \
-      GREATEST_FPRINTF(GREATEST_STDOUT,                                        \
-                       "\nExpected: " FMT "\n     Got: " FMT "\n",             \
-                       (CAST_T)greatest_t_exp, (CAST_T)greatest_t_got);        \
+      GREATEST_FPRINTF_EXT(GREATEST_STDOUT,                                    \
+                           "\nExpected: " FMT "\n     Got: " FMT "\n",         \
+                           (CAST_T)greatest_t_exp, (CAST_T)greatest_t_got);    \
       GREATEST_FAILm(MSG);                                                     \
     }                                                                          \
   } while (GREATEST_WHILE_0)

@@ -1253,13 +1253,536 @@ TEST test_phase6_extended_reporters_and_dart(void) {
   PASS();
 }
 
-/**
- * @brief Mocks, 13 structured reporters, and concurrency coverage suite.
- * @return GREATEST_ERR_SUCCESS.
+/** @brief Inner suite used to verify --gtest_list_tests suite listing output.
  */
+SUITE(inner_gtest_list_suite) { RUN_TEST(inner_phase5_noop_test); }
+
+/**
+ * @brief Exhaustively test all branches of greatest_apply_env,
+ * greatest_set_gtest_filter, and --gtest_* IDE adapter CLI flags.
+ * @return greatest_test_res status.
+ */
+TEST test_phase7_env_vars_and_gtest_ide_protocol(void) {
+  static const char *const env_fmt_names[17] = {
+      "CLASSIC",   "TAP",     "tap13",      "TAP14",      "junit", "XML",
+      "sonarqube", "SUBUNIT", "dejagnu",    "TEAMCITY",   "clion", "GITHUB",
+      "json",      "CTRF",    "gtest-json", "gtest_json", "SARIF"};
+  static const char *const noop_gflags[5] = {
+      "--gtest_also_run_disabled_tests", "--gtest_shuffle",
+      "--gtest_print_time=1", "--gtest_catch_exceptions=0", "--gtest_brief=1"};
+  greatest_run_info *saved = NULL;
+  char long_pat[GREATEST_FILTER_BUF_SIZE + 8];
+  char a_prog[] = "app";
+  char opt1[64];
+  char opt2[32];
+  char *av[4];
+  unsigned long seed_v = 0UL;
+  unsigned int rep_v = 0U;
+  size_t k = 0U;
+  int exit_code = 0;
+  int should_run = 0;
+  greatest_err_t rc = GREATEST_ERR_SUCCESS;
+
+  rc = greatest_alloc_run_info(&saved);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  rc = GREATEST_MEMCPY(saved, sizeof(*saved), &greatest_info,
+                       sizeof(greatest_info));
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+
+  rc = begin_capture();
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  mock_env_clear();
+
+  /* 1. greatest_set_gtest_filter: NULL, oversized, empty, '*', colon, negative
+   * (with/without dot & empty star), positive Suite.Test, default.Test,
+   * wildcard Suite.*, *.Test*, plain exact, and '**' */
+  rc = greatest_init();
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  rc = greatest_set_gtest_filter(NULL);
+  ASSERT_EQ(GREATEST_ERR_NULL_ARG, rc);
+
+  memset(long_pat, 'x', sizeof(long_pat) - 1U);
+  long_pat[sizeof(long_pat) - 1U] = '\0';
+  rc = greatest_set_gtest_filter(long_pat);
+  ASSERT_EQ(GREATEST_ERR_BOUNDS, rc);
+
+  rc = greatest_set_gtest_filter("");
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  ASSERT_NULL(greatest_info.suite_filter);
+  ASSERT_NULL(greatest_info.test_filter);
+
+  rc = greatest_set_gtest_filter("*:ignored_second");
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  ASSERT_NULL(greatest_info.suite_filter);
+
+  rc = greatest_set_gtest_filter("-*slow_case*");
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  ASSERT_STR_EQ("slow_case", greatest_info.test_exclude);
+
+  rc = greatest_set_gtest_filter("-my_suite.flaky_case");
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  ASSERT_STR_EQ("flaky_case", greatest_info.test_exclude);
+
+  rc = greatest_set_gtest_filter("-*");
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  ASSERT_NULL(greatest_info.test_exclude);
+
+  rc = greatest_set_gtest_filter("math_suite.test_add");
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  ASSERT_STR_EQ("math_suite", greatest_info.suite_filter);
+  ASSERT_STR_EQ("test_add", greatest_info.test_filter);
+  ASSERT_EQ_UINT(1U, (unsigned int)greatest_info.exact_name_match);
+
+  rc = greatest_set_gtest_filter("default.standalone_t");
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  ASSERT_NULL(greatest_info.suite_filter);
+  ASSERT_STR_EQ("standalone_t", greatest_info.test_filter);
+  ASSERT_EQ_UINT(1U, (unsigned int)greatest_info.exact_name_match);
+
+  rc = greatest_set_gtest_filter("math_suite.*");
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  ASSERT_STR_EQ("math_suite", greatest_info.suite_filter);
+  ASSERT_NULL(greatest_info.test_filter);
+  ASSERT_EQ_UINT(0U, (unsigned int)greatest_info.exact_name_match);
+
+  rc = greatest_set_gtest_filter("*.sub_case*");
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  ASSERT_NULL(greatest_info.suite_filter);
+  ASSERT_STR_EQ("sub_case", greatest_info.test_filter);
+  ASSERT_EQ_UINT(0U, (unsigned int)greatest_info.exact_name_match);
+
+  rc = greatest_set_gtest_filter("plain_exact");
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  ASSERT_STR_EQ("plain_exact", greatest_info.test_filter);
+  ASSERT_EQ_UINT(1U, (unsigned int)greatest_info.exact_name_match);
+
+  rc = greatest_set_gtest_filter("**");
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  ASSERT_NULL(greatest_info.test_filter);
+  ASSERT_EQ_UINT(0U, (unsigned int)greatest_info.exact_name_match);
+
+  /* 2. greatest_apply_env: all 17 format names, auto detection, GTEST_OUTPUT,
+   * TeamCity auto-detect, color/NO_COLOR, filter, seed, repeat, snapshots,
+   * CTest Dart */
+  rc = greatest_init();
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  rc = greatest_apply_env();
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  ASSERT_EQ_INT((int)GREATEST_OUTPUT_CLASSIC, (int)greatest_info.output_fmt);
+
+  for (k = 0U; k < 17U; k++) {
+    mock_env_clear();
+    mock_env_set("GREATEST_OUTPUT", env_fmt_names[k]);
+    rc = greatest_init();
+    ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+    rc = greatest_apply_env();
+    ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  }
+
+  /* Invalid GREATEST_OUTPUT */
+  mock_env_clear();
+  mock_env_set("GREATEST_OUTPUT", "unknown_fmt");
+  rc = greatest_init();
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  rc = greatest_apply_env();
+  ASSERT_EQ(GREATEST_ERR_BOUNDS, rc);
+
+  /* GREATEST_OUTPUT=auto: TeamCity, GitHub Actions=true, GitHub=false */
+  mock_env_clear();
+  mock_env_set("GREATEST_OUTPUT", "AUTO");
+  mock_env_set("TEAMCITY_VERSION", "2026.1");
+  rc = greatest_init();
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  rc = greatest_apply_env();
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  ASSERT_EQ_INT((int)GREATEST_OUTPUT_TEAMCITY, (int)greatest_info.output_fmt);
+
+  mock_env_clear();
+  mock_env_set("GREATEST_OUTPUT", "auto");
+  mock_env_set("GITHUB_ACTIONS", "true");
+  rc = greatest_init();
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  rc = greatest_apply_env();
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  ASSERT_EQ_INT((int)GREATEST_OUTPUT_GITHUB, (int)greatest_info.output_fmt);
+
+  mock_env_clear();
+  mock_env_set("GREATEST_OUTPUT", "auto");
+  mock_env_set("GITHUB_ACTIONS", "false");
+  rc = greatest_init();
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  rc = greatest_apply_env();
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  ASSERT_EQ_INT((int)GREATEST_OUTPUT_CLASSIC, (int)greatest_info.output_fmt);
+
+  /* GREATEST_OUTPUT + GREATEST_OUTPUT_FILE (classic vs structured + I/O err) */
+  mock_env_clear();
+  mock_env_set("GREATEST_OUTPUT", "classic");
+  mock_env_set("GREATEST_OUTPUT_FILE", "ENV_01.XML");
+  rc = greatest_init();
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  rc = greatest_apply_env();
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+
+  mock_env_set("GREATEST_OUTPUT", "junit");
+  g_mock_fopen_fail_countdown = 1;
+  rc = greatest_apply_env();
+  ASSERT_EQ(GREATEST_ERR_IO, rc);
+
+  rc = greatest_apply_env();
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  rc = greatest_set_report_stream(NULL);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  remove("ENV_01.XML");
+
+  /* GTEST_OUTPUT env var: xml, xml:, xml:path, xmlbad, json, json:, json:path,
+   * jsonbad, and invalid prefix */
+  mock_env_clear();
+  mock_env_set("GTEST_OUTPUT", "xml");
+  rc = greatest_init();
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  rc = greatest_apply_env();
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  rc = greatest_set_report_stream(NULL);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  remove("TEST_DTL.XML");
+
+  mock_env_set("GTEST_OUTPUT", "xml:");
+  rc = greatest_apply_env();
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  rc = greatest_set_report_stream(NULL);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  remove("TEST_DTL.XML");
+
+  mock_env_set("GTEST_OUTPUT", "xml:GT_01.XML");
+  rc = greatest_apply_env();
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  rc = greatest_set_report_stream(NULL);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  remove("GT_01.XML");
+
+  mock_env_set("GTEST_OUTPUT", "xmlbad");
+  rc = greatest_apply_env();
+  ASSERT_EQ(GREATEST_ERR_BOUNDS, rc);
+
+  mock_env_set("GTEST_OUTPUT", "json");
+  rc = greatest_apply_env();
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  rc = greatest_set_report_stream(NULL);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  remove("TEST_DTL.JSN");
+
+  mock_env_set("GTEST_OUTPUT", "json:");
+  rc = greatest_apply_env();
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  rc = greatest_set_report_stream(NULL);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  remove("TEST_DTL.JSN");
+
+  mock_env_set("GTEST_OUTPUT", "json:GT_01.JSN");
+  rc = greatest_apply_env();
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  rc = greatest_set_report_stream(NULL);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  remove("GT_01.JSN");
+
+  mock_env_set("GTEST_OUTPUT", "jsonbad");
+  rc = greatest_apply_env();
+  ASSERT_EQ(GREATEST_ERR_BOUNDS, rc);
+
+  mock_env_set("GTEST_OUTPUT", "csv:out");
+  rc = greatest_apply_env();
+  ASSERT_EQ(GREATEST_ERR_BOUNDS, rc);
+
+  /* CLion TEAMCITY_PROCESS_FLOW_ID auto-detection when output vars unset */
+  mock_env_clear();
+  mock_env_set("TEAMCITY_PROCESS_FLOW_ID", "12345");
+  rc = greatest_init();
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  rc = greatest_apply_env();
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  ASSERT_EQ_INT((int)GREATEST_OUTPUT_TEAMCITY, (int)greatest_info.output_fmt);
+
+  /* NO_COLOR, GREATEST_COLOR, GTEST_COLOR, CLICOLOR_FORCE, filter, seed,
+   * repeat, snapshots, and CTest Dart env vars */
+  mock_env_clear();
+  mock_env_set("GREATEST_COLOR", "YES");
+  mock_env_set("GTEST_FILTER", "s.t");
+  mock_env_set("GTEST_RANDOM_SEED", "555");
+  mock_env_set("GTEST_REPEAT", "4");
+  mock_env_set("GREATEST_UPDATE_SNAPSHOTS", "1");
+  mock_env_set("GREATEST_CTEST_DART", "true");
+  rc = greatest_init();
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  rc = greatest_apply_env();
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  ASSERT_NEQ(0U, greatest_info.flags & GREATEST_FLAG_COLOR);
+  ASSERT_NEQ(0U, greatest_info.flags & GREATEST_FLAG_UPDATE_SNAPSHOTS);
+  ASSERT_NEQ(0U, greatest_info.flags & GREATEST_FLAG_CTEST_DART);
+  rc = greatest_get_seed(&seed_v);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  ASSERT_EQ_ULONG(555UL, seed_v);
+  rc = greatest_get_repeat(&rep_v);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  ASSERT_EQ_UINT(4U, rep_v);
+
+  mock_env_clear();
+  mock_env_set("NO_COLOR", "1");
+  mock_env_set("DART_TEST_FROM_DART", "1");
+  rc = greatest_apply_env();
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  ASSERT_EQ(0U, greatest_info.flags & GREATEST_FLAG_COLOR);
+
+  mock_env_clear();
+  mock_env_set("CLICOLOR_FORCE", "auto");
+  rc = greatest_apply_env();
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+
+  mock_env_clear();
+  mock_env_set("GREATEST_SEED", "bad_seed");
+  rc = greatest_apply_env();
+  ASSERT_EQ(GREATEST_ERR_FAILURE, rc);
+
+  mock_env_clear();
+  mock_env_set("GREATEST_REPEAT", "bad_rep");
+  rc = greatest_apply_env();
+  ASSERT_EQ(GREATEST_ERR_BOUNDS, rc);
+  mock_env_set("GREATEST_REPEAT", "0");
+  rc = greatest_apply_env();
+  ASSERT_EQ(GREATEST_ERR_BOUNDS, rc);
+  mock_env_set("GREATEST_REPEAT", "70000");
+  rc = greatest_apply_env();
+  ASSERT_EQ(GREATEST_ERR_BOUNDS, rc);
+  mock_env_clear();
+
+  /* 3. --gtest_* CLI adapter flags & --gtest_list_tests execution */
+  rc = greatest_init();
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  av[0] = a_prog;
+  av[1] = opt1;
+  av[2] = NULL;
+
+  for (k = 0U; k < 5U; k++) {
+    size_t slen = strlen(noop_gflags[k]) + 1U;
+    rc = GREATEST_MEMCPY(opt1, sizeof(opt1), noop_gflags[k], slen);
+    ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+    rc = greatest_parse_options(2, av);
+    ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  }
+
+  rc = GREATEST_MEMCPY(opt1, sizeof(opt1), "--gtest_break_on_failure", 25U);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  rc = greatest_parse_options(2, av);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  ASSERT_NEQ(0U, greatest_info.flags & GREATEST_FLAG_ABORT_ON_FAIL);
+
+  /* --gtest_list_tests: standalone ("default.\n") + suite ("suite.\n") +
+   * fprintf error paths + gtest_list=1 when LIST_ONLY is 0 */
+  rc = greatest_init();
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  greatest_info.flags =
+      (unsigned char)(greatest_info.flags | GREATEST_FLAG_GTEST_LIST);
+  rc = greatest_suite_pre("norm_s", &should_run);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  rc = greatest_suite_post();
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+
+  rc = greatest_init();
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  rc = GREATEST_MEMCPY(opt1, sizeof(opt1), "--gtest_list_tests", 19U);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  rc = greatest_parse_options(2, av);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+
+  g_mock_fprintf_fail_countdown = 1; /* "default.\n" fail */
+  rc = greatest_test_pre("solo_1", &should_run);
+  ASSERT_EQ(GREATEST_ERR_FAILURE, rc);
+  g_mock_fprintf_fail_countdown = 2; /* "  solo_1\n" fail */
+  greatest_info.current_suite_name = NULL;
+  rc = greatest_test_pre("solo_1", &should_run);
+  ASSERT_EQ(GREATEST_ERR_FAILURE, rc);
+  greatest_info.current_suite_name = NULL;
+  RUN_TEST(inner_phase5_noop_test);
+  RUN_TEST(inner_phase5_noop_test);
+
+  g_mock_fprintf_fail_countdown = 1; /* "%s.\n" fail in suite_pre */
+  rc = greatest_suite_pre("fail_list_s", &should_run);
+  ASSERT_EQ(GREATEST_ERR_FAILURE, rc);
+  RUN_SUITE(inner_gtest_list_suite);
+
+  /* --gtest_filter, --gtest_output, --gtest_color, --gtest_repeat,
+   * --gtest_random_seed, and unknown --gtest_bogus */
+  rc = greatest_init();
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  rc = GREATEST_MEMCPY(opt1, sizeof(opt1), "--gtest_filter=s.t", 19U);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  rc = greatest_parse_options(2, av);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+
+  rc = GREATEST_MEMCPY(opt1, sizeof(opt1), "--gtest_filter", 15U);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  rc = GREATEST_MEMCPY(opt2, sizeof(opt2), "s2.t2", 6U);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  av[2] = opt2;
+  av[3] = NULL;
+  rc = greatest_parse_options(3, av);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  av[2] = NULL;
+  rc = run_parse_expecting_exit(2, av, &exit_code);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  g_mock_fprintf_fail_countdown = 1;
+  rc = greatest_parse_options(2, av);
+  ASSERT_EQ(GREATEST_ERR_FAILURE, rc);
+  av[2] = long_pat;
+  rc = run_parse_expecting_exit(3, av, &exit_code);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+
+  /* --gtest_output */
+  av[2] = NULL;
+  rc = GREATEST_MEMCPY(opt1, sizeof(opt1), "--gtest_output=xml:GT_02.XML", 29U);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  g_mock_fopen_fail_countdown = 1;
+  rc = greatest_parse_options(2, av);
+  ASSERT_EQ(GREATEST_ERR_IO, rc);
+  rc = greatest_parse_options(2, av);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  rc = greatest_set_report_stream(NULL);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  remove("GT_02.XML");
+
+  rc = GREATEST_MEMCPY(opt1, sizeof(opt1), "--gtest_output", 15U);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  rc = run_parse_expecting_exit(2, av, &exit_code);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  g_mock_fprintf_fail_countdown = 1;
+  rc = greatest_parse_options(2, av);
+  ASSERT_EQ(GREATEST_ERR_FAILURE, rc);
+
+  rc = GREATEST_MEMCPY(opt1, sizeof(opt1), "--gtest_output=bad", 19U);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  rc = run_parse_expecting_exit(2, av, &exit_code);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  g_mock_fprintf_fail_countdown = 1;
+  rc = greatest_parse_options(2, av);
+  ASSERT_EQ(GREATEST_ERR_FAILURE, rc);
+
+  /* --gtest_color */
+  rc = GREATEST_MEMCPY(opt1, sizeof(opt1), "--gtest_color=yes", 18U);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  rc = greatest_parse_options(2, av);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  rc = GREATEST_MEMCPY(opt1, sizeof(opt1), "--gtest_color=auto", 19U);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  rc = greatest_parse_options(2, av);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  rc = GREATEST_MEMCPY(opt1, sizeof(opt1), "--gtest_color", 14U);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  rc = run_parse_expecting_exit(2, av, &exit_code);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  g_mock_fprintf_fail_countdown = 1;
+  rc = greatest_parse_options(2, av);
+  ASSERT_EQ(GREATEST_ERR_FAILURE, rc);
+
+  /* --gtest_repeat */
+  rc = GREATEST_MEMCPY(opt1, sizeof(opt1), "--gtest_repeat=2", 17U);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  rc = greatest_parse_options(2, av);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  rc = GREATEST_MEMCPY(opt1, sizeof(opt1), "--gtest_repeat", 15U);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  rc = run_parse_expecting_exit(2, av, &exit_code);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  g_mock_fprintf_fail_countdown = 1;
+  rc = greatest_parse_options(2, av);
+  ASSERT_EQ(GREATEST_ERR_FAILURE, rc);
+  rc = GREATEST_MEMCPY(opt1, sizeof(opt1), "--gtest_repeat=bad", 19U);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  rc = run_parse_expecting_exit(2, av, &exit_code);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  rc = GREATEST_MEMCPY(opt1, sizeof(opt1), "--gtest_repeat=0", 17U);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  rc = run_parse_expecting_exit(2, av, &exit_code);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  rc = GREATEST_MEMCPY(opt1, sizeof(opt1), "--gtest_repeat=70000", 21U);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  rc = run_parse_expecting_exit(2, av, &exit_code);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+
+  /* --gtest_random_seed & unknown --gtest_bogus */
+  rc = GREATEST_MEMCPY(opt1, sizeof(opt1), "--gtest_random_seed=99", 23U);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  rc = greatest_parse_options(2, av);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  rc = GREATEST_MEMCPY(opt1, sizeof(opt1), "--gtest_random_seed", 20U);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  rc = run_parse_expecting_exit(2, av, &exit_code);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  g_mock_fprintf_fail_countdown = 1;
+  rc = greatest_parse_options(2, av);
+  ASSERT_EQ(GREATEST_ERR_FAILURE, rc);
+  rc = GREATEST_MEMCPY(opt1, sizeof(opt1), "--gtest_random_seed=bad", 24U);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  rc = run_parse_expecting_exit(2, av, &exit_code);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+
+  rc = GREATEST_MEMCPY(opt1, sizeof(opt1), "--gtest_filter_bogus", 21U);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  rc = run_parse_expecting_exit(2, av, &exit_code);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+
+  /* Exercise 1-line ergonomic runner & mock macros */
+  rc = greatest_init();
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  SET_SUITE_FILTER("sf");
+  SET_TEST_FILTER("tf");
+  SET_TEST_EXCLUDE("ex");
+  SET_GTEST_FILTER("S.T:-Bad");
+  SET_EXACT_NAME_MATCH();
+  STOP_AT_FIRST_FAIL();
+  ENABLE_ABORT_ON_FAIL();
+  SET_LIST_ONLY();
+  SET_VERBOSITY(1U);
+  ASSERT_EQ_UINT(1U, GET_VERBOSITY());
+  SET_FLAG(GREATEST_FLAG_COLOR);
+  SET_UPDATE_SNAPSHOTS(0);
+  SET_OUTPUT_FORMAT(GREATEST_OUTPUT_CLASSIC);
+  APPLY_ENV();
+  OOM_RESET();
+  OOM_FAIL_AFTER(0UL, 0);
+  OOM_FAIL_EVERY(0UL);
+  OOM_SET_MAX_SINGLE(0U);
+  OOM_SET_BUDGET(0U);
+  EMIT_DART_INT("MInt", 1L);
+  EMIT_DART_FLOAT("MFlt", 2.5);
+  EMIT_DART_TEXT("MTxt", "ok");
+
+  rc = end_capture();
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  rc = GREATEST_MEMCPY(&greatest_info, sizeof(greatest_info), saved,
+                       sizeof(*saved));
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  rc = greatest_free_run_info(saved);
+  ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  PASS();
+}
+
+/** @brief Mocks, 13 structured reporters, and concurrency coverage suite. */
 SUITE(coverage_mocks_reporters_suite) {
   RUN_TEST(test_phase4_tables_vclock_stream_and_spy);
   RUN_TEST(test_phase5_reporters_cli_walltime_and_locking);
   RUN_TEST(test_phase6_extended_reporters_and_dart);
-  return GREATEST_ERR_SUCCESS;
+  RUN_TEST(test_phase7_env_vars_and_gtest_ide_protocol);
+}
+
+/**
+ * @brief Entry point for mocks, 13 structured reporters, and locking coverage
+ * test binary.
+ * @param argc Command-line argument count.
+ * @param argv Command-line argument vector.
+ * @return 0 when all mocks and reporter coverage tests pass.
+ */
+int main(int argc, char **argv) {
+  GREATEST_MAIN_BEGIN();
+  RUN_SUITE(coverage_mocks_reporters_suite);
+  GREATEST_MAIN_END();
 }

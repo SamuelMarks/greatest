@@ -241,6 +241,58 @@ extern "C" {
 #define GREATEST_FCLOSE(FP) fclose(FP)
 #endif
 
+#ifndef GREATEST_GETENV_BUF
+#if defined(_MSC_VER) && _MSC_VER >= 1400
+/**
+ * @brief Copy environment variable NAME into stack buffer BUF via Safe CRT
+ * getenv_s without heap allocation (sets BUF[0] = '\0' when unset or too long).
+ * @param NAME Null-terminated environment variable name.
+ * @param BUF Destination char buffer.
+ * @param BUF_SZ Capacity of BUF in bytes.
+ */
+#define GREATEST_GETENV_BUF(NAME, BUF, BUF_SZ)                                 \
+  do {                                                                         \
+    size_t greatest_env_len_ = 0U;                                             \
+    (BUF)[0] = '\0';                                                           \
+    if (getenv_s(&greatest_env_len_, NULL, 0U, (NAME)) == 0 &&                 \
+        greatest_env_len_ > 1U && greatest_env_len_ <= (BUF_SZ)) {             \
+      if (getenv_s(&greatest_env_len_, (BUF), (BUF_SZ), (NAME)) != 0) {        \
+        (BUF)[0] = '\0';                                                       \
+      }                                                                        \
+    }                                                                          \
+  } while (GREATEST_WHILE_0)
+#else
+/**
+ * @brief Copy environment variable NAME into stack buffer BUF via standard C89
+ * getenv without heap allocation (sets BUF[0] = '\0' when unset or too long).
+ * @param NAME Null-terminated environment variable name.
+ * @param BUF Destination char buffer.
+ * @param BUF_SZ Capacity of BUF in bytes.
+ */
+#define GREATEST_GETENV_BUF(NAME, BUF, BUF_SZ)                                 \
+  do {                                                                         \
+    const char *greatest_ev_ = getenv((NAME));                                 \
+    (BUF)[0] = '\0';                                                           \
+    if (greatest_ev_ != NULL) {                                                \
+      size_t greatest_el_ = strlen(greatest_ev_);                              \
+      if (greatest_el_ > 0U && greatest_el_ < (BUF_SZ)) {                      \
+        memcpy((BUF), greatest_ev_, greatest_el_ + 1U);                        \
+      }                                                                        \
+    }                                                                          \
+  } while (GREATEST_WHILE_0)
+#endif
+#endif
+
+#ifndef GREATEST_FILE_LINE_FMT
+#if defined(_MSC_VER)
+/** @brief Clickable Visual Studio Output/Error List file(line) format. */
+#define GREATEST_FILE_LINE_FMT "%s(" GREATEST_UINT_FMT ")"
+#else
+/** @brief Clickable GCC/Clang/VS Code/CLion file:line format. */
+#define GREATEST_FILE_LINE_FMT "%s:" GREATEST_UINT_FMT
+#endif
+#endif
+
 #if defined(_MSC_VER)
 /**
  * @brief Internal Safe CRT memory copy step used by greatest_memcpy().
@@ -284,6 +336,20 @@ extern "C" {
 /** @brief Printf format string for GREATEST_FLOAT. */
 #define GREATEST_FLOAT_FMT "%g"
 #endif
+
+#if defined(__GNUC__) || defined(__clang__)
+/** @brief Extension qualifier suppressing C90 pedantic 64-bit diagnostics. */
+#define GREATEST_GNUC_EXT __extension__
+#else
+/** @brief Empty extension qualifier on non-GNU compilers. */
+#define GREATEST_GNUC_EXT
+#endif
+
+/**
+ * @brief Internal formatted stream output wrapper permitting 64-bit format
+ * specifiers under strict ISO C90 pedantic checking.
+ */
+#define GREATEST_FPRINTF_EXT GREATEST_GNUC_EXT GREATEST_FPRINTF
 
 #if defined(_MSC_VER)
 /** @brief Widest portable signed 64-bit integer type on MSVC. */
@@ -342,9 +408,9 @@ typedef unsigned long greatest_u64_t;
 #elif (defined(__STDC_VERSION__) && __STDC_VERSION__ >= 199901L) ||            \
     defined(__WATCOMC__) || defined(__MINGW32__)
 /** @brief Widest portable signed 64-bit integer type. */
-typedef long long greatest_i64_t;
+GREATEST_GNUC_EXT typedef long long greatest_i64_t;
 /** @brief Widest portable unsigned 64-bit integer type. */
-typedef unsigned long long greatest_u64_t;
+GREATEST_GNUC_EXT typedef unsigned long long greatest_u64_t;
 /** @brief Format specifier for signed 64-bit integer. */
 #define GREATEST_INT64_FMT "%lld"
 /** @brief Format specifier for unsigned 64-bit integer. */
@@ -359,12 +425,19 @@ typedef unsigned long greatest_u64_t;
 /** @brief Format specifier for widest ISO C89 unsigned integer. */
 #define GREATEST_UINT64_FMT "%lu"
 #endif
+#if defined(_WIN64)
+/** @brief Format specifier for 64-bit size_t on LLP64 targets. */
+#define GREATEST_SIZE_FMT GREATEST_UINT64_FMT
+/** @brief Printf argument cast type matching GREATEST_SIZE_FMT on LLP64. */
+typedef greatest_u64_t greatest_size_fmt_t;
+#else
 /** @brief Format specifier for size_t. */
 #define GREATEST_SIZE_FMT "%lu"
-/** @brief Format specifier for void pointers. */
-#define GREATEST_PTR_FMT "%p"
 /** @brief Printf argument cast type matching GREATEST_SIZE_FMT on C89. */
 typedef unsigned long greatest_size_fmt_t;
+#endif
+/** @brief Format specifier for void pointers. */
+#define GREATEST_PTR_FMT "%p"
 /**
  * @brief Format an unsigned int into a stack buffer in pure C89 without
  * deprecated sprintf.
@@ -395,6 +468,12 @@ typedef unsigned long greatest_size_fmt_t;
 #ifndef GREATEST_TESTNAME_BUF_SIZE
 /** @brief Capacity in bytes of greatest_info.name_buf. */
 #define GREATEST_TESTNAME_BUF_SIZE 128
+#endif
+
+/** @brief Size of buffer storing parsed --gtest_filter / GREATEST_FILTER. */
+#ifndef GREATEST_FILTER_BUF_SIZE
+/** @brief Capacity in bytes of greatest_info.filter_buf. */
+#define GREATEST_FILTER_BUF_SIZE 128
 #endif
 
 /** @brief Number of active heap allocations tracked simultaneously by OOM

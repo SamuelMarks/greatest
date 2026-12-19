@@ -76,10 +76,10 @@ typedef struct greatest_suite_info {
 } greatest_suite_info;
 
 /**
- * @brief Type for a suite function returning an error status enum.
- * @return GREATEST_ERR_SUCCESS on success, or percolated error code.
+ * @brief Type for a suite function (void signature matching upstream; internal
+ * greatest_err_t errors percolate automatically via greatest_info.suite_err).
  */
-typedef greatest_err_t greatest_suite_cb(void);
+typedef void greatest_suite_cb(void);
 
 /**
  * @brief Type for setup callback. If non-NULL, this will be run
@@ -194,7 +194,9 @@ typedef enum greatest_flag_t {
   /** @brief Emit ANSI color escapes in console output. */
   GREATEST_FLAG_COLOR = 0x10,
   /** @brief Emit CTest/CDash <DartMeasurement> summary tags in classic mode. */
-  GREATEST_FLAG_CTEST_DART = 0x20
+  GREATEST_FLAG_CTEST_DART = 0x20,
+  /** @brief Format list-only output in GoogleTest Suite./test syntax. */
+  GREATEST_FLAG_GTEST_LIST = 0x40
 } greatest_flag_t;
 
 /** @brief Built-in structured test report output formats. */
@@ -535,6 +537,8 @@ typedef struct greatest_run_info {
   const char *name_suffix;
   /** @brief Buffer holding formatted test name and suffix. */
   char name_buf[GREATEST_TESTNAME_BUF_SIZE];
+  /** @brief Persistent zero-alloc buffer for env/GTest filter tokens. */
+  char filter_buf[GREATEST_FILTER_BUF_SIZE];
 
   /** @brief PRNG state: 0 for suites, 1 for tests. */
   struct greatest_prng prng[2];
@@ -563,6 +567,20 @@ typedef struct greatest_run_info {
   unsigned int repeat_count;
   /** @brief CLI shuffle seed value supplied via -S <seed>. */
   unsigned long cli_seed;
+  /** @brief Percolated error code captured during an active void SUITE body. */
+  greatest_err_t suite_err;
+  /** @brief Percolated error code captured inside macro-defined callbacks. */
+  greatest_err_t cb_err;
+  /** @brief Non-zero while executing inside greatest_run_suite(). */
+  unsigned int in_suite;
+  /** @brief Explicit alignment padding preserving 16-byte jmp_buf offset. */
+  unsigned int pad_suite;
+  /** @brief Last callback udata pointer recorded by zero-arg callback macros.
+   */
+  const void *cb_udata_last;
+  /** @brief Explicit pointer alignment padding preserving 16-byte jmp_buf
+   * offset. */
+  const void *pad_cb_udata;
 
   /** @brief OOM fault injection and heap leak tracking state. */
   greatest_oom_info_t oom;

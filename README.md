@@ -35,14 +35,14 @@ Every non-void, non-math function is annotated with `NO_DISCARD` (`[[nodiscard]]
 
 | Construct | Upstream `silentbicycle/greatest` v1.5.0 | This Fork (`SamuelMarks/greatest`) |
 | :--- | :--- | :--- |
-| **Error return policy** | Mix of `void`, `int`, raw pointers, and `(void)` casts | Universal `NO_DISCARD` + `greatest_err_t` (`GREATEST_ERR_SUCCESS = 0`, `FAILURE`, `NULL_ARG`, `OUT_OF_MEMORY`, `BOUNDS`, `BAD_STATE`, `IO`, `LEAK_DETECTED`, `DOUBLE_FREE`, `SNAPSHOT_MISMATCH`) |
-| **Suite definition** | `SUITE(s) { RUN_TEST(t); }` (`void`) | `SUITE(s) { RUN_TEST(t); return GREATEST_ERR_SUCCESS; }` (`NO_DISCARD greatest_err_t`) |
-| **`greatest_setup_cb` / `greatest_teardown_cb`** | `void cb(void *udata)` | `greatest_err_t cb(void *udata)` (errors percolate and fail the run cleanly) |
-| **`greatest_equal_cb`** | `int cb(const void *expd, const void *got, void *udata)` | `greatest_err_t cb(const void *expd, const void *got, void *udata, int *out_equal)` |
-| **`greatest_printf_cb`** | `int cb(const void *t, void *udata)` | `greatest_err_t cb(const void *t, void *udata)` |
-| **`greatest_enum_str_fun`** | `const char *fn(int value)` | `greatest_err_t fn(int value, const char **out_str)` |
-| **Runner state queries** | `int greatest_all_passed(void)` / `unsigned int greatest_get_verbosity(void)` | `greatest_err_t greatest_all_passed(int *out_passed)` / `greatest_err_t greatest_get_verbosity(unsigned int *out_verbosity)` |
-| **Runner mutators** | `void greatest_init(void)`, `void greatest_set_*` | `NO_DISCARD greatest_err_t greatest_init(void)`, `NO_DISCARD greatest_err_t greatest_set_*` |
+| **Error return policy** | Mix of `void`, `int`, raw pointers, and `(void)` casts | Universal `NO_DISCARD` + `greatest_err_t` under the hood; **zero extra lines in macro mode** |
+| **Suite definition** | `SUITE(s) { RUN_TEST(t); }` (`void`) | `SUITE(s) { RUN_TEST(t); }` (`void`, identical line count; `greatest_err_t` percolates via `greatest_info.suite_err` + `SUITE_TRY`) |
+| **`greatest_setup_cb` / `greatest_teardown_cb`** | `void cb(void *udata)` | Zero-return `SETUP_CB(fn)` / `SETUP_CB_ARG(fn, arg)` / `TEARDOWN_CB*` / `DEFER_CB` / `DEFER_FREE(ptr)` macros (wrapping `greatest_err_t cb(void *udata)`) |
+| **`greatest_equal_cb`** | `int cb(const void *expd, const void *got, void *udata)` | `EQUAL_CB(fn, exp, got)` / `EQUAL_CB_UDATA(...)` macros (wrapping `greatest_err_t cb(..., int *out_equal)`) |
+| **`greatest_printf_cb`** | `int cb(const void *t, void *udata)` | `PRINTF_CB(fn, val)` / `PRINTF_CB_UDATA(...)` macros (wrapping `greatest_err_t cb(const void *t, void *udata)`) |
+| **`greatest_enum_str_fun`** | `const char *fn(int value)` | `ENUM_STR_CB(fn, val)` macro returning `const char *` (wrapping `greatest_err_t fn(int, const char **out_str)`) |
+| **Runner state queries** | `int greatest_all_passed(void)` / `unsigned int greatest_get_verbosity(void)` | `ALL_PASSED()` / `GET_VERBOSITY()` / `GET_REPORT(&rep)` 1-line macros (wrapping `greatest_err_t` APIs) |
+| **Runner & mock mutators** | `void greatest_init(void)`, `void greatest_set_*` | 1-line `GREATEST_INIT()`, `SET_*`, `TRY()`, `OOM_*`, `SPY_*`, `VCLOCK_*`, `MOCK_STREAM_*`, `EMIT_DART_*` macros (wrapping `NO_DISCARD greatest_err_t` APIs) |
 | **Runner instantiation** | `GREATEST_MAIN_DEFS();` macro only | Either `#define GREATEST_IMPLEMENTATION` before `#include "greatest.h"` **or** `GREATEST_MAIN_DEFS();` (auto-synthesized identically by `cmake/amalgamate.cmake`) |
 
 ### 2. Correctness, Safety & Portability Bug Fixes Over Upstream
@@ -102,18 +102,13 @@ Copy [greatest.h](file:///Users/samuel/repos/greatest/greatest.h) into your incl
 #include "greatest.h"
 /* clang-format on */
 
-static greatest_err_t free_buffer_defer(void *ptr) {
-  free(ptr);
-  return GREATEST_ERR_SUCCESS;
-}
-
 TEST layout_and_parse_example(void) {
   char *buf = (char *)malloc(32U);
   greatest_rect_t exp_box;
   greatest_rect_t got_box;
 
   ASSERT_NOT_NULL(buf);
-  DEFER(free_buffer_defer, buf);
+  DEFER_FREE(buf);
 
   exp_box.x = 10.0;
   exp_box.y = 20.0;
@@ -129,10 +124,7 @@ TEST layout_and_parse_example(void) {
   PASS();
 }
 
-SUITE(core_suite) {
-  RUN_TEST(layout_and_parse_example);
-  return GREATEST_ERR_SUCCESS;
-}
+SUITE(core_suite) { RUN_TEST(layout_and_parse_example); }
 
 GREATEST_MAIN_DEFS();
 
@@ -277,24 +269,16 @@ static greatest_err_t build_packet_pair(void *udata) {
 TEST oom_resilience_and_budgets(void) {
   size_t payload_len = 128U;
   void *tmp = NULL;
-  greatest_err_t rc = greatest_oom_reset();
-  ASSERT_OK(rc);
+  OOM_RESET();
 
   /* Sweep all 1..N allocation failure points in both sticky and transient modes */
   ASSERT_OOM_SWEEP(build_packet_pair, &payload_len, 1);
   ASSERT_OOM_SWEEP(build_packet_pair, &payload_len, 0);
 
-  /* Direct tracked allocation macros & heap budget assertions */
-  rc = greatest_oom_reset();
-  ASSERT_OK(rc);
-  ASSERT_MAX_ALLOCS(1UL, {
-    rc = TRACK_ALLOC(64U, &tmp);
-    ASSERT_OK(rc);
-  });
-  ASSERT_MAX_PEAK_BYTES(64U, {
-    rc = TRACK_FREE(tmp);
-    ASSERT_OK(rc);
-  });
+  /* Direct 1-line tracked allocation macros & heap budget assertions */
+  OOM_RESET();
+  ASSERT_MAX_ALLOCS(1UL, { OOM_ALLOC(64U, &tmp); });
+  ASSERT_MAX_PEAK_BYTES(64U, { OOM_FREE(tmp); });
   ASSERT_ZERO_ALLOCS({ payload_len += 1U; });
   ASSERT_NO_LEAKS();
   PASS();
@@ -338,7 +322,6 @@ SUITE(http_table_suite) {
       {"rate_limit_429", 429, 1},
       {"unavailable_503", 503, 1}};
   RUN_TABLE(rows, 3U, name, check_retryable_status);
-  return GREATEST_ERR_SUCCESS;
 }
 ```
 
@@ -380,9 +363,22 @@ Usage: (test_runner) [-hlfavexu] [-s SUITE] [-t TEST] [-x EXCLUDE] [-S SEED] [-R
   --ctrf [--ctrf-file PATH]           emit CTRF JSON report
   --gtest-json [--gtest-json-file PATH] emit GoogleTest-compatible JSON
   --sarif [--sarif-file PATH]         emit SARIF v2.1.0 JSON
+This program contains tests written using Google Test compatible flags:
+  --gtest_list_tests, --gtest_filter=PAT, --gtest_output=xml|json[:PATH]
+  Env: GREATEST_OUTPUT, GREATEST_OUTPUT_FILE, GREATEST_COLOR, NO_COLOR,
+       GREATEST_FILTER, GREATEST_SEED, GREATEST_REPEAT
 ```
 
 All arguments after `--` are ignored by `greatest_parse_options()`.
+
+### Zero-Config IDE & CI Recognition (CLion, VS Code, Visual Studio / MSVC, GitHub Actions)
+
+`GREATEST_MAIN_BEGIN()` calls `greatest_apply_env()` automatically before `greatest_parse_options(argc, argv)` (using Safe CRT `getenv_s` on MSVC and `getenv` on ANSI C89 with zero heap allocation), while explicit CLI flags always take precedence:
+
+- **JetBrains CLion & TeamCity:** Automatically switches to `GREATEST_OUTPUT_TEAMCITY` (`##teamcity[...]`) whenever `TEAMCITY_VERSION` or `TEAMCITY_PROCESS_FLOW_ID` is present in the environment (or when `GREATEST_OUTPUT=teamcity` / `clion` is set).
+- **VS Code (*C++ TestMate* / *CMake Tools*) & Visual Studio (*Test Explorer* / *Test Adapter for Google Test*):** Natively supports `--gtest_list_tests` (`Suite.\n  test\n`), `--gtest_filter=Suite.Test` (wildcards `*` and `-Exclude`), `--gtest_output=xml[:PATH]` / `json[:PATH]`, `--gtest_color`, `--gtest_repeat`, `--gtest_random_seed`, `--gtest_break_on_failure`, plus `GTEST_OUTPUT`, `GTEST_FILTER`, `GTEST_COLOR`, `GTEST_REPEAT`, and `GTEST_RANDOM_SEED`.
+- **Visual Studio Output / Error List Click-to-Source:** Under `_MSC_VER`, failure, `EXPECT_*`, breadcrumb trace, and OOM leak diagnostics format source locations as `file.c(line)` (`GREATEST_FILE_LINE_FMT`) so double-clicking jumps directly to the failing line.
+- **Explicit Environment Overrides:** Set `GREATEST_OUTPUT` (`classic`, `tap`, `tap14`, `junit`, `sonarqube`, `subunit`, `dejagnu`, `teamcity`, `github`, `json`, `ctrf`, `gtest-json`, `sarif`, or `auto` which inspects TeamCity and `GITHUB_ACTIONS=true`), `GREATEST_OUTPUT_FILE`, `GREATEST_COLOR` / `CLICOLOR_FORCE` / `NO_COLOR`, `GREATEST_FILTER`, `GREATEST_SEED`, `GREATEST_REPEAT`, `GREATEST_UPDATE_SNAPSHOTS`, and `GREATEST_CTEST_DART` / `DART_TEST_FROM_DART`.
 
 ### Built-In Zero-Allocation C89 Reporting Formats (`greatest_output_fmt_t`)
 
@@ -410,12 +406,9 @@ Enable automatic summary `<DartMeasurement>` tags (`Assertions`, `OomTotalAllocs
 
 ```c
 TEST bench_parser_throughput(void) {
-  greatest_err_t rc = greatest_emit_dart_int("ParsedRequests", 4096);
-  ASSERT_OK(rc);
-  rc = greatest_emit_dart_float("ThroughputMBps", 812.5);
-  ASSERT_OK(rc);
-  rc = greatest_emit_dart_text("SimdBackend", "portable-c89");
-  ASSERT_OK(rc);
+  EMIT_DART_INT("ParsedRequests", 4096);
+  EMIT_DART_FLOAT("ThroughputMBps", 812.5);
+  EMIT_DART_TEXT("SimdBackend", "portable-c89");
   PASS();
 }
 ```

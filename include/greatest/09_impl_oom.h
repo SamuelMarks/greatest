@@ -410,7 +410,7 @@ NO_DISCARD greatest_err_t greatest_oom_check_leaks(void) {
     if (GREATEST_FPRINTF(
             GREATEST_STDOUT,
             "\nOOM ERROR: " GREATEST_ULONG_FMT
-            " invalid/double free(s) (last at %s:" GREATEST_UINT_FMT ")\n",
+            " invalid/double free(s) (last at " GREATEST_FILE_LINE_FMT ")\n",
             oom->invalid_frees,
             oom->last_invalid_free_file != NULL ? oom->last_invalid_free_file
                                                 : "?",
@@ -422,13 +422,13 @@ NO_DISCARD greatest_err_t greatest_oom_check_leaks(void) {
   if (oom->live_blocks > 0U) {
     for (i = 0U; i < (size_t)GREATEST_OOM_TRACK_SLOTS; i++) {
       if (oom->slots[i].ptr != NULL) {
-        if (GREATEST_FPRINTF(GREATEST_STDOUT,
-                             "\nOOM LEAK: " GREATEST_SIZE_FMT
-                             " bytes at %s:" GREATEST_UINT_FMT "\n",
-                             oom->slots[i].size,
-                             oom->slots[i].file != NULL ? oom->slots[i].file
-                                                        : "?",
-                             oom->slots[i].line) < 0) {
+        if (GREATEST_FPRINTF_EXT(GREATEST_STDOUT,
+                                 "\nOOM LEAK: " GREATEST_SIZE_FMT
+                                 " bytes at " GREATEST_FILE_LINE_FMT "\n",
+                                 (greatest_size_fmt_t)oom->slots[i].size,
+                                 oom->slots[i].file != NULL ? oom->slots[i].file
+                                                            : "?",
+                                 oom->slots[i].line) < 0) {
           return GREATEST_ERR_IO;
         }
       }

@@ -32,9 +32,16 @@ _greatest_add_c_test("${PROJECT_NAME}_example_trunc" FALSE
 _greatest_add_c_test("${PROJECT_NAME}_test_strncat_suite" FALSE
         "${PROJECT_SOURCE_DIR}/test_strncat.c"
 )
-_greatest_add_c_test("${PROJECT_NAME}_test_cov_suite" FALSE
+_greatest_add_c_test("${PROJECT_NAME}_test_cov_core" FALSE
+        "${PROJECT_SOURCE_DIR}/tests/test_cov_common.c"
         "${PROJECT_SOURCE_DIR}/tests/test_greatest_coverage.c"
+)
+_greatest_add_c_test("${PROJECT_NAME}_test_cov_oom" FALSE
+        "${PROJECT_SOURCE_DIR}/tests/test_cov_common.c"
         "${PROJECT_SOURCE_DIR}/tests/test_greatest_cov_oom_diffs.c"
+)
+_greatest_add_c_test("${PROJECT_NAME}_test_cov_rep" FALSE
+        "${PROJECT_SOURCE_DIR}/tests/test_cov_common.c"
         "${PROJECT_SOURCE_DIR}/tests/test_greatest_cov_mocks_reporters.c"
 )
 _greatest_add_c_test("${PROJECT_NAME}_test_notime_suite" FALSE

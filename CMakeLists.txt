@@ -126,6 +126,8 @@ if (PROJECT_IS_TOP_LEVEL)
         add_library("${PROJECT_NAME}_compiler_flags" INTERFACE)
 
         if (CMAKE_SYSTEM_NAME STREQUAL "DOS" AND CMAKE_C_COMPILER_ID MATCHES "Watcom")
+            target_compile_options("${PROJECT_NAME}_compiler_flags" INTERFACE -d0)
+            target_link_options("${PROJECT_NAME}_compiler_flags" INTERFACE "SHELL:option eliminate")
             get_filename_component(_cc_name "${CMAKE_C_COMPILER}" NAME)
             if (_cc_name MATCHES [[^wcl(\.exe)?$]])
                 if (NOT CMAKE_C_FLAGS MATCHES "(^| )-m[smlchf]( |$)")

@@ -315,7 +315,7 @@ NO_DISCARD greatest_err_t greatest_set_verbosity(unsigned int verbosity);
 
 /**
  * @brief Enable a behavioral flag in greatest_info.
- * @param flag Non-zero valid greatest_flag_t bitmask (within 0x3F).
+ * @param flag Non-zero valid greatest_flag_t bitmask (within 0x7F).
  * @return GREATEST_ERR_SUCCESS on success, or GREATEST_ERR_FAILURE on invalid
  * flag bits.
  */
@@ -493,6 +493,13 @@ NO_DISCARD greatest_err_t greatest_run_oom_sweep(greatest_oom_target_cb *cb,
  */
 NO_DISCARD greatest_err_t greatest_defer_push(greatest_defer_cb *cb,
                                               void *udata);
+
+/**
+ * @brief Built-in LIFO defer callback that releases ptr via GREATEST_FREE.
+ * @param ptr Heap pointer to release (NULL is a safe no-op).
+ * @return GREATEST_ERR_SUCCESS.
+ */
+NO_DISCARD greatest_err_t greatest_defer_free_cb(void *ptr);
 
 /**
  * @brief Drain all registered per-test deferred cleanups in LIFO order.
@@ -907,6 +914,29 @@ NO_DISCARD greatest_err_t greatest_spy_check_seq(const greatest_spy_t *spy,
 NO_DISCARD greatest_err_t greatest_spy_check_csv(const greatest_spy_t *spy,
                                                  const char *expected_csv,
                                                  int *out_eq);
+
+/**
+ * @brief Parse a GoogleTest-compatible filter pattern ("Suite.Test",
+ * "Suite.*", "*.Test", "*", or "-Exclude") into greatest_info.filter_buf and
+ * configure suite_filter, test_filter, test_exclude, and exact_name_match.
+ * @param pattern Null-terminated filter pattern string.
+ * @return GREATEST_ERR_SUCCESS on success, GREATEST_ERR_NULL_ARG if pattern is
+ * NULL, or GREATEST_ERR_BOUNDS if pattern exceeds GREATEST_FILTER_BUF_SIZE - 1.
+ */
+NO_DISCARD greatest_err_t greatest_set_gtest_filter(const char *pattern);
+
+/**
+ * @brief Inspect IDE, CI, and runner environment variables (GREATEST_OUTPUT,
+ * GREATEST_OUTPUT_FILE, GTEST_OUTPUT, TEAMCITY_VERSION,
+ * TEAMCITY_PROCESS_FLOW_ID, GITHUB_ACTIONS under GREATEST_OUTPUT=auto,
+ * NO_COLOR, GREATEST_COLOR, GTEST_COLOR, CLICOLOR_FORCE, GREATEST_FILTER,
+ * GTEST_FILTER, GREATEST_SEED, GTEST_RANDOM_SEED, GREATEST_REPEAT,
+ * GTEST_REPEAT, GREATEST_UPDATE_SNAPSHOTS, GREATEST_CTEST_DART, and
+ * DART_TEST_FROM_DART) and apply matching settings to greatest_info.
+ * @return GREATEST_ERR_SUCCESS on success, or error code on invalid env value
+ * or report file open error.
+ */
+NO_DISCARD greatest_err_t greatest_apply_env(void);
 
 /**
  * @brief Select active console/structured report format (CLASSIC/TAP/JUNIT/

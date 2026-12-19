@@ -574,9 +574,9 @@ extern "C" {
     greatest_info.assertions++;                                                \
     if (greatest_exp_not_eq) {                                                 \
       GREATEST_FPRINTF(GREATEST_STDOUT, "\nExpected: ");                       \
-      GREATEST_FPRINTF(GREATEST_STDOUT, FMT, EXP);                             \
+      GREATEST_FPRINTF_EXT(GREATEST_STDOUT, FMT, EXP);                         \
       GREATEST_FPRINTF(GREATEST_STDOUT, "\n     Got: ");                       \
-      GREATEST_FPRINTF(GREATEST_STDOUT, FMT, GOT);                             \
+      GREATEST_FPRINTF_EXT(GREATEST_STDOUT, FMT, GOT);                         \
       GREATEST_FPRINTF(GREATEST_STDOUT, "\n");                                 \
       GREATEST_EXPECT_FAILm(MSG);                                              \
     }                                                                          \
@@ -720,9 +720,9 @@ extern "C" {
     volatile int greatest_t_neq = (greatest_t_exp != greatest_t_got);          \
     greatest_info.assertions++;                                                \
     if (greatest_t_neq) {                                                      \
-      GREATEST_FPRINTF(GREATEST_STDOUT,                                        \
-                       "\nExpected: " FMT "\n     Got: " FMT "\n",             \
-                       (CAST_T)greatest_t_exp, (CAST_T)greatest_t_got);        \
+      GREATEST_FPRINTF_EXT(GREATEST_STDOUT,                                    \
+                           "\nExpected: " FMT "\n     Got: " FMT "\n",         \
+                           (CAST_T)greatest_t_exp, (CAST_T)greatest_t_got);    \
       GREATEST_EXPECT_FAILm(MSG);                                              \
     }                                                                          \
   } while (GREATEST_WHILE_0)

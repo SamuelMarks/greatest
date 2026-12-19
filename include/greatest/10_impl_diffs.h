@@ -141,8 +141,8 @@ NO_DISCARD static greatest_err_t greatest_print_escaped_span(const char *ptr,
       return GREATEST_ERR_FAILURE;
     }
   }
-  if (GREATEST_FPRINTF(GREATEST_STDOUT, "\" [len=" GREATEST_SIZE_FMT "]",
-                       (greatest_size_fmt_t)len) < 0) {
+  if (GREATEST_FPRINTF_EXT(GREATEST_STDOUT, "\" [len=" GREATEST_SIZE_FMT "]",
+                           (greatest_size_fmt_t)len) < 0) {
     return GREATEST_ERR_FAILURE;
   }
   return GREATEST_ERR_SUCCESS;
@@ -516,14 +516,14 @@ NO_DISCARD greatest_err_t greatest_do_snapshot(const char *path,
     const char *kind = is_text != 0 ? "text" : "binary";
     int pr_rc = 0;
     if (has_byte_diff) {
-      pr_rc = GREATEST_FPRINTF(
+      pr_rc = GREATEST_FPRINTF_EXT(
           GREATEST_STDOUT,
           "\nSnapshot %s mismatch in '%s' at byte " GREATEST_SIZE_FMT
           " (file=0x%02x, got=0x%02x)\n",
           kind, path, (greatest_size_fmt_t)mismatch_pos, (unsigned int)exp_byte,
           (unsigned int)got_byte);
     } else {
-      pr_rc = GREATEST_FPRINTF(
+      pr_rc = GREATEST_FPRINTF_EXT(
           GREATEST_STDOUT,
           "\nSnapshot %s length mismatch in '%s' at byte " GREATEST_SIZE_FMT
           "\n",

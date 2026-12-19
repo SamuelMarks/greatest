@@ -210,12 +210,12 @@ NO_DISCARD static greatest_err_t greatest_report_emit_json_or_ci_test(
       parts[n] = "\",\"type\":\"\"}]}";
       modes[n++] = (unsigned char)GREATEST_RPT_RAW;
     } else if (effective_res >= (int)GREATEST_TEST_RES_SKIP) {
-      parts[n] =
-          "\",\"status\":\"RUN\",\"result\":\"SUPPRESSED\",\"time\":\"0s\"}";
+      parts[n] = "\",\"status\":\"RUN\",\"result\":\"SUPPRESSED\",\"time\":"
+                 "\"0s\"}";
       modes[n++] = (unsigned char)GREATEST_RPT_RAW;
     } else {
-      parts[n] =
-          "\",\"status\":\"RUN\",\"result\":\"COMPLETED\",\"time\":\"0s\"}";
+      parts[n] = "\",\"status\":\"RUN\",\"result\":\"COMPLETED\",\"time\":"
+                 "\"0s\"}";
       modes[n++] = (unsigned char)GREATEST_RPT_RAW;
     }
     g->json_emitted_tests++;
@@ -605,8 +605,8 @@ NO_DISCARD greatest_err_t greatest_emit_dart_int(const char *name,
   if (rc != GREATEST_ERR_SUCCESS) {
     return rc;
   }
-  if (GREATEST_FPRINTF(out, GREATEST_INT64_FMT "</DartMeasurement>\n", value) <
-      0) {
+  if (GREATEST_FPRINTF_EXT(out, GREATEST_INT64_FMT "</DartMeasurement>\n",
+                           value) < 0) {
     return GREATEST_ERR_FAILURE;
   }
   return GREATEST_ERR_SUCCESS;

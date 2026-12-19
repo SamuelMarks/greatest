@@ -34,7 +34,10 @@ extern "C" {
     greatest_err_t greatest_opt_rc;                                            \
     GREATEST_DISABLE_CRT_DIALOGS();                                            \
     GREATEST_INIT();                                                           \
-    greatest_opt_rc = greatest_parse_options(argc, argv);                      \
+    greatest_opt_rc = greatest_apply_env();                                    \
+    if (greatest_opt_rc == GREATEST_ERR_SUCCESS) {                             \
+      greatest_opt_rc = greatest_parse_options(argc, argv);                    \
+    }                                                                          \
     if (greatest_opt_rc != GREATEST_ERR_SUCCESS) {                             \
       GREATEST_FPRINTF(GREATEST_STDERR,                                        \
                        "greatest_parse_options failed: " GREATEST_INT_FMT      \
@@ -158,6 +161,132 @@ extern "C" {
 #define SET_SUITE_TEARDOWN GREATEST_SET_SUITE_TEARDOWN_CB
 /** @brief Shorthand alias for GREATEST_DEFER. */
 #define DEFER GREATEST_DEFER
+/** @brief Shorthand alias for GREATEST_DEFER_FREE. */
+#define DEFER_FREE GREATEST_DEFER_FREE
+/** @brief Shorthand alias for GREATEST_DEFER_CB. */
+#define DEFER_CB GREATEST_DEFER_CB
+/** @brief Shorthand alias for GREATEST_SETUP_CB. */
+#define SETUP_CB GREATEST_SETUP_CB
+/** @brief Shorthand alias for GREATEST_SETUP_CB_ARG. */
+#define SETUP_CB_ARG GREATEST_SETUP_CB_ARG
+/** @brief Shorthand alias for GREATEST_TEARDOWN_CB. */
+#define TEARDOWN_CB GREATEST_TEARDOWN_CB
+/** @brief Shorthand alias for GREATEST_TEARDOWN_CB_ARG. */
+#define TEARDOWN_CB_ARG GREATEST_TEARDOWN_CB_ARG
+/** @brief Shorthand alias for GREATEST_SUITE_SETUP_CB. */
+#define SUITE_SETUP_CB GREATEST_SUITE_SETUP_CB
+/** @brief Shorthand alias for GREATEST_SUITE_SETUP_CB_ARG. */
+#define SUITE_SETUP_CB_ARG GREATEST_SUITE_SETUP_CB_ARG
+/** @brief Shorthand alias for GREATEST_SUITE_TEARDOWN_CB. */
+#define SUITE_TEARDOWN_CB GREATEST_SUITE_TEARDOWN_CB
+/** @brief Shorthand alias for GREATEST_SUITE_TEARDOWN_CB_ARG. */
+#define SUITE_TEARDOWN_CB_ARG GREATEST_SUITE_TEARDOWN_CB_ARG
+/** @brief Shorthand alias for GREATEST_ENUM_STR_CB. */
+#define ENUM_STR_CB GREATEST_ENUM_STR_CB
+/** @brief Shorthand alias for GREATEST_EQUAL_CB. */
+#define EQUAL_CB GREATEST_EQUAL_CB
+/** @brief Shorthand alias for GREATEST_EQUAL_CB_UDATA. */
+#define EQUAL_CB_UDATA GREATEST_EQUAL_CB_UDATA
+/** @brief Shorthand alias for GREATEST_PRINTF_CB. */
+#define PRINTF_CB GREATEST_PRINTF_CB
+/** @brief Shorthand alias for GREATEST_PRINTF_CB_UDATA. */
+#define PRINTF_CB_UDATA GREATEST_PRINTF_CB_UDATA
+/** @brief Shorthand alias for GREATEST_SUITE_TRY. */
+#define SUITE_TRY GREATEST_SUITE_TRY
+/** @brief Shorthand alias for GREATEST_SUITE_FAIL. */
+#define SUITE_FAIL GREATEST_SUITE_FAIL
+/** @brief Shorthand alias for GREATEST_CB_TRY. */
+#define CB_TRY GREATEST_CB_TRY
+/** @brief Shorthand alias for GREATEST_TRY. */
+#define TRY GREATEST_TRY
+/** @brief Shorthand alias for GREATEST_GET_REPORT. */
+#define GET_REPORT GREATEST_GET_REPORT
+/** @brief Shorthand alias for GREATEST_ALL_PASSED. */
+#define ALL_PASSED GREATEST_ALL_PASSED
+/** @brief Shorthand alias for GREATEST_GET_VERBOSITY. */
+#define GET_VERBOSITY GREATEST_GET_VERBOSITY
+/** @brief Shorthand alias for GREATEST_SET_SUITE_FILTER. */
+#define SET_SUITE_FILTER GREATEST_SET_SUITE_FILTER
+/** @brief Shorthand alias for GREATEST_SET_TEST_FILTER. */
+#define SET_TEST_FILTER GREATEST_SET_TEST_FILTER
+/** @brief Shorthand alias for GREATEST_SET_TEST_EXCLUDE. */
+#define SET_TEST_EXCLUDE GREATEST_SET_TEST_EXCLUDE
+/** @brief Shorthand alias for GREATEST_SET_GTEST_FILTER. */
+#define SET_GTEST_FILTER GREATEST_SET_GTEST_FILTER
+/** @brief Shorthand alias for GREATEST_SET_EXACT_NAME_MATCH. */
+#define SET_EXACT_NAME_MATCH GREATEST_SET_EXACT_NAME_MATCH
+/** @brief Shorthand alias for GREATEST_STOP_AT_FIRST_FAIL. */
+#define STOP_AT_FIRST_FAIL GREATEST_STOP_AT_FIRST_FAIL
+/** @brief Shorthand alias for GREATEST_ENABLE_ABORT_ON_FAIL. */
+#define ENABLE_ABORT_ON_FAIL GREATEST_ENABLE_ABORT_ON_FAIL
+/** @brief Shorthand alias for GREATEST_SET_LIST_ONLY. */
+#define SET_LIST_ONLY GREATEST_SET_LIST_ONLY
+/** @brief Shorthand alias for GREATEST_SET_VERBOSITY. */
+#define SET_VERBOSITY GREATEST_SET_VERBOSITY
+/** @brief Shorthand alias for GREATEST_SET_FLAG. */
+#define SET_FLAG GREATEST_SET_FLAG
+/** @brief Shorthand alias for GREATEST_SET_TEST_SUFFIX. */
+#define SET_TEST_SUFFIX GREATEST_SET_TEST_SUFFIX
+/** @brief Shorthand alias for GREATEST_SET_UPDATE_SNAPSHOTS. */
+#define SET_UPDATE_SNAPSHOTS GREATEST_SET_UPDATE_SNAPSHOTS
+/** @brief Shorthand alias for GREATEST_SET_OUTPUT_FORMAT. */
+#define SET_OUTPUT_FORMAT GREATEST_SET_OUTPUT_FORMAT
+/** @brief Shorthand alias for GREATEST_OPEN_REPORT_FILE. */
+#define OPEN_REPORT_FILE GREATEST_OPEN_REPORT_FILE
+/** @brief Shorthand alias for GREATEST_CLOSE_REPORT_FILE. */
+#define CLOSE_REPORT_FILE GREATEST_CLOSE_REPORT_FILE
+/** @brief Shorthand alias for GREATEST_APPLY_ENV. */
+#define APPLY_ENV GREATEST_APPLY_ENV
+/** @brief Shorthand alias for GREATEST_OOM_RESET. */
+#define OOM_RESET GREATEST_OOM_RESET
+/** @brief Shorthand alias for GREATEST_OOM_FAIL_AFTER. */
+#define OOM_FAIL_AFTER GREATEST_OOM_FAIL_AFTER
+/** @brief Shorthand alias for GREATEST_OOM_FAIL_EVERY. */
+#define OOM_FAIL_EVERY GREATEST_OOM_FAIL_EVERY
+/** @brief Shorthand alias for GREATEST_OOM_SET_MAX_SINGLE. */
+#define OOM_SET_MAX_SINGLE GREATEST_OOM_SET_MAX_SINGLE
+/** @brief Shorthand alias for GREATEST_OOM_SET_BUDGET. */
+#define OOM_SET_BUDGET GREATEST_OOM_SET_BUDGET
+/** @brief Shorthand alias for GREATEST_OOM_GET_ALLOCATOR. */
+#define OOM_GET_ALLOCATOR GREATEST_OOM_GET_ALLOCATOR
+/** @brief Shorthand alias for GREATEST_OOM_ALLOC. */
+#define OOM_ALLOC GREATEST_OOM_ALLOC
+/** @brief Shorthand alias for GREATEST_OOM_CALLOC. */
+#define OOM_CALLOC GREATEST_OOM_CALLOC
+/** @brief Shorthand alias for GREATEST_OOM_REALLOC. */
+#define OOM_REALLOC GREATEST_OOM_REALLOC
+/** @brief Shorthand alias for GREATEST_OOM_FREE. */
+#define OOM_FREE GREATEST_OOM_FREE
+/** @brief Shorthand alias for GREATEST_SPY_INIT. */
+#define SPY_INIT GREATEST_SPY_INIT
+/** @brief Shorthand alias for GREATEST_SPY_CLEAR. */
+#define SPY_CLEAR GREATEST_SPY_CLEAR
+/** @brief Shorthand alias for GREATEST_SPY_RECORD. */
+#define SPY_RECORD GREATEST_SPY_RECORD
+/** @brief Shorthand alias for GREATEST_VCLOCK_INIT. */
+#define VCLOCK_INIT GREATEST_VCLOCK_INIT
+/** @brief Shorthand alias for GREATEST_VCLOCK_ADVANCE_MS. */
+#define VCLOCK_ADVANCE_MS GREATEST_VCLOCK_ADVANCE_MS
+/** @brief Shorthand alias for GREATEST_VCLOCK_ADVANCE_US. */
+#define VCLOCK_ADVANCE_US GREATEST_VCLOCK_ADVANCE_US
+/** @brief Shorthand alias for GREATEST_VCLOCK_NOW_MS. */
+#define VCLOCK_NOW_MS GREATEST_VCLOCK_NOW_MS
+/** @brief Shorthand alias for GREATEST_MOCK_STREAM_INIT. */
+#define MOCK_STREAM_INIT GREATEST_MOCK_STREAM_INIT
+/** @brief Shorthand alias for GREATEST_MOCK_STREAM_SET_CHUNKING. */
+#define MOCK_STREAM_SET_CHUNKING GREATEST_MOCK_STREAM_SET_CHUNKING
+/** @brief Shorthand alias for GREATEST_MOCK_STREAM_INJECT_FAULT. */
+#define MOCK_STREAM_INJECT_FAULT GREATEST_MOCK_STREAM_INJECT_FAULT
+/** @brief Shorthand alias for GREATEST_MOCK_STREAM_READ. */
+#define MOCK_STREAM_READ GREATEST_MOCK_STREAM_READ
+/** @brief Shorthand alias for GREATEST_MOCK_STREAM_WRITE. */
+#define MOCK_STREAM_WRITE GREATEST_MOCK_STREAM_WRITE
+/** @brief Shorthand alias for GREATEST_EMIT_DART_INT. */
+#define EMIT_DART_INT GREATEST_EMIT_DART_INT
+/** @brief Shorthand alias for GREATEST_EMIT_DART_FLOAT. */
+#define EMIT_DART_FLOAT GREATEST_EMIT_DART_FLOAT
+/** @brief Shorthand alias for GREATEST_EMIT_DART_TEXT. */
+#define EMIT_DART_TEXT GREATEST_EMIT_DART_TEXT
 /** @brief Shorthand alias for GREATEST_SCOPED_TRACE_BEGIN. */
 #define SCOPED_TRACE_BEGIN GREATEST_SCOPED_TRACE_BEGIN
 /** @brief Shorthand alias for GREATEST_SCOPED_TRACE_END. */

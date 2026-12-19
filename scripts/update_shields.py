@@ -47,6 +47,7 @@ def get_doc_coverage():
             or line.startswith("void greatest_")
             or line.startswith("void GREATEST_")
             or line.startswith("typedef ")
+            or line.startswith("GREATEST_GNUC_EXT typedef ")
             or line.startswith("struct greatest_")
             or line.startswith("#define GREATEST_")
         ):
@@ -71,7 +72,9 @@ def _detect_gcov(build_dir):
     with open(cache_path, "r", encoding="utf-8", errors="ignore") as fh:
         text = fh.read()
     match = re.search(
-        r"^CMAKE_C_COMPILER:(?:FILEPATH|STRING)=(.+)$", text, re.MULTILINE
+        r"^CMAKE_C_COMPILER:(?:FILEPATH|STRING|UNINITIALIZED)=(.+)$",
+        text,
+        re.MULTILINE,
     )
     if not match:
         return None

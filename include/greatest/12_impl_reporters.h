@@ -288,7 +288,8 @@ NO_DISCARD static greatest_err_t greatest_report_ensure_header(void) {
       "\"greatest\",\"version\":\"1.5.0\",";
   static const char sarif_h2[] =
       "\"rules\":[{\"id\":\"GREATEST_FAIL\",\"shortDescription\":{\"text\":"
-      "\"Assertion failed\"}},{\"id\":\"GREATEST_SKIP\",\"shortDescription\":"
+      "\"Assertion "
+      "failed\"}},{\"id\":\"GREATEST_SKIP\",\"shortDescription\":"
       "{\"text\":\"Test skipped\"}}]}},\"results\":[";
   FILE *out = greatest_math_report_stream();
   greatest_output_fmt_t fmt = greatest_info.output_fmt;
@@ -312,7 +313,8 @@ NO_DISCARD static greatest_err_t greatest_report_ensure_header(void) {
     hdr1 = "{\"tests\":[";
   } else if (fmt == GREATEST_OUTPUT_CTRF) {
     hdr1 = "{\"reportFormat\":\"CTRF\",\"specVersion\":\"0.0.0\",\"results\":{"
-           "\"tool\":{\"name\":\"greatest\",\"version\":\"1.5.0\"},\"tests\":[";
+           "\"tool\":{\"name\":\"greatest\",\"version\":\"1.5.0\"},\"tests\":"
+           "[";
   } else if (fmt == GREATEST_OUTPUT_GTEST_JSON) {
     hdr1 = "{\"name\":\"AllTests\",\"testsuites\":[";
   } else if (fmt == GREATEST_OUTPUT_SARIF) {

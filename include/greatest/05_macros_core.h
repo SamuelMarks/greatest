@@ -29,19 +29,21 @@ extern "C" {
  **********/
 
 /**
- * @brief Define a suite returning greatest_err_t. (The duplication is
- * intentional -- it eliminates a warning from -Wmissing-declarations.)
+ * @brief Define a suite function with upstream-compatible void signature.
+ * Internal greatest_err_t errors percolate automatically via
+ * greatest_info.suite_err into greatest_run_suite(). (The prototype duplication
+ * is intentional -- it eliminates a warning from -Wmissing-declarations.)
  * @param NAME Identifier of the suite function.
  */
 #define GREATEST_SUITE(NAME)                                                   \
-  NO_DISCARD greatest_err_t NAME(void);                                        \
-  NO_DISCARD greatest_err_t NAME(void)
+  void NAME(void);                                                             \
+  void NAME(void)
 
 /**
- * @brief Declare a suite, provided by another compilation unit.
+ * @brief Declare a suite provided by another compilation unit.
  * @param NAME Identifier of the external suite function.
  */
-#define GREATEST_SUITE_EXTERN(NAME) NO_DISCARD greatest_err_t NAME(void)
+#define GREATEST_SUITE_EXTERN(NAME) void NAME(void)
 
 /**
  * @brief Start defining a test function.
@@ -50,101 +52,497 @@ extern "C" {
 #define GREATEST_TEST NO_DISCARD static greatest_test_res
 
 /**
- * @brief Initialize greatest global runner state and exit on failure.
+ * @brief Execute an enum-returning runner expression, percolating failures into
+ * greatest_info.suite_err when inside a SUITE body or exiting at top level.
+ * @param FUNC_STR String literal naming the underlying greatest_* function.
+ * @param EXPR Expression evaluating to greatest_err_t.
  */
-#define GREATEST_INIT()                                                        \
+#define GREATEST_RUNNER_CALL(FUNC_STR, EXPR)                                   \
   do {                                                                         \
-    greatest_err_t greatest_init_rc = greatest_init();                         \
-    if (greatest_init_rc != GREATEST_ERR_SUCCESS) {                            \
-      GREATEST_FPRINTF(GREATEST_STDERR,                                        \
-                       "greatest_init failed: " GREATEST_INT_FMT "\n",         \
-                       (int)greatest_init_rc);                                 \
-      GREATEST_EXIT(EXIT_FAILURE);                                             \
+    if (greatest_info.in_suite == 0U || greatest_info.running_test != 0U ||    \
+        greatest_info.suite_err == GREATEST_ERR_SUCCESS) {                     \
+      greatest_err_t greatest_rc_call = (EXPR);                                \
+      if (greatest_rc_call != GREATEST_ERR_SUCCESS) {                          \
+        if (greatest_info.in_suite != 0U &&                                    \
+            greatest_info.running_test == 0U) {                                \
+          greatest_info.suite_err = greatest_rc_call;                          \
+        } else {                                                               \
+          GREATEST_FPRINTF(GREATEST_STDERR,                                    \
+                           FUNC_STR " failed: " GREATEST_INT_FMT "\n",         \
+                           (int)greatest_rc_call);                             \
+          GREATEST_EXIT(EXIT_FAILURE);                                         \
+        }                                                                      \
+      }                                                                        \
     }                                                                          \
   } while (GREATEST_WHILE_0)
+
+/**
+ * @brief Percolate a greatest_err_t expression out of a void SUITE body early.
+ * @param EXPR Expression evaluating to greatest_err_t.
+ */
+#define GREATEST_SUITE_TRY(EXPR)                                               \
+  do {                                                                         \
+    volatile greatest_err_t greatest_stry_rc = (EXPR);                         \
+    if (greatest_stry_rc != GREATEST_ERR_SUCCESS) {                            \
+      greatest_info.suite_err = greatest_stry_rc;                              \
+      return;                                                                  \
+    }                                                                          \
+  } while (GREATEST_WHILE_0)
+
+/**
+ * @brief Abort a void SUITE body immediately with an explicit greatest_err_t.
+ * @param ERR Error code of type greatest_err_t.
+ */
+#define GREATEST_SUITE_FAIL(ERR)                                               \
+  GREATEST_SUITE_TRY((ERR) != GREATEST_ERR_SUCCESS ? (ERR)                     \
+                                                   : GREATEST_ERR_FAILURE)
+
+/**
+ * @brief Percolate a greatest_err_t expression inside a macro-defined callback.
+ * @param EXPR Expression evaluating to greatest_err_t.
+ */
+#define GREATEST_CB_TRY(EXPR)                                                  \
+  do {                                                                         \
+    volatile greatest_err_t greatest_cbtry_rc = (EXPR);                        \
+    if (greatest_cbtry_rc != GREATEST_ERR_SUCCESS) {                           \
+      greatest_info.cb_err = greatest_cbtry_rc;                                \
+      return;                                                                  \
+    }                                                                          \
+  } while (GREATEST_WHILE_0)
+
+/**
+ * @brief Define a zero-return per-test setup callback without udata parameter.
+ * @param NAME Static callback function identifier.
+ */
+#define GREATEST_SETUP_CB(NAME)                                                \
+  static void greatest_setup_body_##NAME(void);                                \
+  NO_DISCARD static greatest_err_t NAME(void *greatest_cb_u) {                 \
+    greatest_info.cb_udata_last = greatest_cb_u;                               \
+    greatest_info.cb_err = GREATEST_ERR_SUCCESS;                               \
+    greatest_setup_body_##NAME();                                              \
+    return greatest_info.cb_err;                                               \
+  }                                                                            \
+  static void greatest_setup_body_##NAME(void)
+
+/**
+ * @brief Define a zero-return per-test setup callback receiving void *ARG.
+ * @param NAME Static callback function identifier.
+ * @param ARG Parameter identifier for void * user data.
+ */
+#define GREATEST_SETUP_CB_ARG(NAME, ARG)                                       \
+  static void greatest_setup_body_##NAME(void *ARG);                           \
+  NO_DISCARD static greatest_err_t NAME(void *greatest_cb_u) {                 \
+    greatest_info.cb_err = GREATEST_ERR_SUCCESS;                               \
+    greatest_setup_body_##NAME(greatest_cb_u);                                 \
+    return greatest_info.cb_err;                                               \
+  }                                                                            \
+  static void greatest_setup_body_##NAME(void *ARG)
+
+/**
+ * @brief Define a zero-return per-test teardown callback without udata
+ * parameter.
+ * @param NAME Static callback function identifier.
+ */
+#define GREATEST_TEARDOWN_CB(NAME)                                             \
+  static void greatest_teardown_body_##NAME(void);                             \
+  NO_DISCARD static greatest_err_t NAME(void *greatest_cb_u) {                 \
+    greatest_info.cb_udata_last = greatest_cb_u;                               \
+    greatest_info.cb_err = GREATEST_ERR_SUCCESS;                               \
+    greatest_teardown_body_##NAME();                                           \
+    return greatest_info.cb_err;                                               \
+  }                                                                            \
+  static void greatest_teardown_body_##NAME(void)
+
+/**
+ * @brief Define a zero-return per-test teardown callback receiving void *ARG.
+ * @param NAME Static callback function identifier.
+ * @param ARG Parameter identifier for void * user data.
+ */
+#define GREATEST_TEARDOWN_CB_ARG(NAME, ARG)                                    \
+  static void greatest_teardown_body_##NAME(void *ARG);                        \
+  NO_DISCARD static greatest_err_t NAME(void *greatest_cb_u) {                 \
+    greatest_info.cb_err = GREATEST_ERR_SUCCESS;                               \
+    greatest_teardown_body_##NAME(greatest_cb_u);                              \
+    return greatest_info.cb_err;                                               \
+  }                                                                            \
+  static void greatest_teardown_body_##NAME(void *ARG)
+
+/**
+ * @brief Define a zero-return suite-level setup callback without udata.
+ * @param NAME Static callback function identifier.
+ */
+#define GREATEST_SUITE_SETUP_CB(NAME)                                          \
+  static void greatest_ssetup_body_##NAME(void);                               \
+  NO_DISCARD static greatest_err_t NAME(void *greatest_cb_u) {                 \
+    greatest_info.cb_udata_last = greatest_cb_u;                               \
+    greatest_info.cb_err = GREATEST_ERR_SUCCESS;                               \
+    greatest_ssetup_body_##NAME();                                             \
+    return greatest_info.cb_err;                                               \
+  }                                                                            \
+  static void greatest_ssetup_body_##NAME(void)
+
+/**
+ * @brief Define a zero-return suite-level setup callback receiving void *ARG.
+ * @param NAME Static callback function identifier.
+ * @param ARG Parameter identifier for void * user data.
+ */
+#define GREATEST_SUITE_SETUP_CB_ARG(NAME, ARG)                                 \
+  static void greatest_ssetup_body_##NAME(void *ARG);                          \
+  NO_DISCARD static greatest_err_t NAME(void *greatest_cb_u) {                 \
+    greatest_info.cb_err = GREATEST_ERR_SUCCESS;                               \
+    greatest_ssetup_body_##NAME(greatest_cb_u);                                \
+    return greatest_info.cb_err;                                               \
+  }                                                                            \
+  static void greatest_ssetup_body_##NAME(void *ARG)
+
+/**
+ * @brief Define a zero-return suite-level teardown callback without udata.
+ * @param NAME Static callback function identifier.
+ */
+#define GREATEST_SUITE_TEARDOWN_CB(NAME)                                       \
+  static void greatest_steardown_body_##NAME(void);                            \
+  NO_DISCARD static greatest_err_t NAME(void *greatest_cb_u) {                 \
+    greatest_info.cb_udata_last = greatest_cb_u;                               \
+    greatest_info.cb_err = GREATEST_ERR_SUCCESS;                               \
+    greatest_steardown_body_##NAME();                                          \
+    return greatest_info.cb_err;                                               \
+  }                                                                            \
+  static void greatest_steardown_body_##NAME(void)
+
+/**
+ * @brief Define a zero-return suite-level teardown callback receiving void
+ * *ARG.
+ * @param NAME Static callback function identifier.
+ * @param ARG Parameter identifier for void * user data.
+ */
+#define GREATEST_SUITE_TEARDOWN_CB_ARG(NAME, ARG)                              \
+  static void greatest_steardown_body_##NAME(void *ARG);                       \
+  NO_DISCARD static greatest_err_t NAME(void *greatest_cb_u) {                 \
+    greatest_info.cb_err = GREATEST_ERR_SUCCESS;                               \
+    greatest_steardown_body_##NAME(greatest_cb_u);                             \
+    return greatest_info.cb_err;                                               \
+  }                                                                            \
+  static void greatest_steardown_body_##NAME(void *ARG)
+
+/**
+ * @brief Define a zero-return LIFO DEFER cleanup callback receiving void *ARG.
+ * @param NAME Static callback function identifier.
+ * @param ARG Parameter identifier for void * resource pointer.
+ */
+#define GREATEST_DEFER_CB(NAME, ARG)                                           \
+  static void greatest_defer_body_##NAME(void *ARG);                           \
+  NO_DISCARD static greatest_err_t NAME(void *greatest_cb_u) {                 \
+    greatest_info.cb_err = GREATEST_ERR_SUCCESS;                               \
+    greatest_defer_body_##NAME(greatest_cb_u);                                 \
+    return greatest_info.cb_err;                                               \
+  }                                                                            \
+  static void greatest_defer_body_##NAME(void *ARG)
+
+/**
+ * @brief Define an upstream-style enum-to-string callback returning const char
+ * * while validating out_str and percolating greatest_err_t under the hood.
+ * @param NAME Static callback function identifier.
+ * @param VAL_ARG Parameter identifier for int enum value.
+ */
+#define GREATEST_ENUM_STR_CB(NAME, VAL_ARG)                                    \
+  static const char *greatest_enum_body_##NAME(int VAL_ARG);                   \
+  NO_DISCARD static greatest_err_t NAME(int greatest_ev,                       \
+                                        const char **greatest_out_str) {       \
+    if (greatest_out_str == NULL) {                                            \
+      return GREATEST_ERR_NULL_ARG;                                            \
+    }                                                                          \
+    *greatest_out_str = greatest_enum_body_##NAME(greatest_ev);                \
+    return *greatest_out_str != NULL ? GREATEST_ERR_SUCCESS                    \
+                                     : GREATEST_ERR_FAILURE;                   \
+  }                                                                            \
+  static const char *greatest_enum_body_##NAME(int VAL_ARG)
+
+/**
+ * @brief Define an upstream-style custom equality callback returning non-zero
+ * when equal (without udata parameter), wrapping greatest_equal_cb under the
+ * hood.
+ * @param NAME Static callback function identifier.
+ * @param EXP_ARG Parameter identifier for expected const void * pointer.
+ * @param GOT_ARG Parameter identifier for actual const void * pointer.
+ */
+#define GREATEST_EQUAL_CB(NAME, EXP_ARG, GOT_ARG)                              \
+  static int greatest_eq_body_##NAME(const void *EXP_ARG,                      \
+                                     const void *GOT_ARG);                     \
+  NO_DISCARD static greatest_err_t NAME(                                       \
+      const void *greatest_eq_e, const void *greatest_eq_g,                    \
+      void *greatest_eq_u, int *greatest_out_eq) {                             \
+    if (greatest_out_eq == NULL || greatest_eq_e == NULL ||                    \
+        greatest_eq_g == NULL) {                                               \
+      return GREATEST_ERR_NULL_ARG;                                            \
+    }                                                                          \
+    greatest_info.cb_udata_last = greatest_eq_u;                               \
+    greatest_info.cb_err = GREATEST_ERR_SUCCESS;                               \
+    *greatest_out_eq = greatest_eq_body_##NAME(greatest_eq_e, greatest_eq_g);  \
+    return greatest_info.cb_err;                                               \
+  }                                                                            \
+  static int greatest_eq_body_##NAME(const void *EXP_ARG, const void *GOT_ARG)
+
+/**
+ * @brief Define an upstream-style custom equality callback with void
+ * *UDATA_ARG.
+ * @param NAME Static callback function identifier.
+ * @param EXP_ARG Parameter identifier for expected const void * pointer.
+ * @param GOT_ARG Parameter identifier for actual const void * pointer.
+ * @param UDATA_ARG Parameter identifier for void * closure pointer.
+ */
+#define GREATEST_EQUAL_CB_UDATA(NAME, EXP_ARG, GOT_ARG, UDATA_ARG)             \
+  static int greatest_eq_body_##NAME(const void *EXP_ARG, const void *GOT_ARG, \
+                                     void *UDATA_ARG);                         \
+  NO_DISCARD static greatest_err_t NAME(                                       \
+      const void *greatest_eq_e, const void *greatest_eq_g,                    \
+      void *greatest_eq_u, int *greatest_out_eq) {                             \
+    if (greatest_out_eq == NULL || greatest_eq_e == NULL ||                    \
+        greatest_eq_g == NULL) {                                               \
+      return GREATEST_ERR_NULL_ARG;                                            \
+    }                                                                          \
+    greatest_info.cb_err = GREATEST_ERR_SUCCESS;                               \
+    *greatest_out_eq =                                                         \
+        greatest_eq_body_##NAME(greatest_eq_e, greatest_eq_g, greatest_eq_u);  \
+    return greatest_info.cb_err;                                               \
+  }                                                                            \
+  static int greatest_eq_body_##NAME(const void *EXP_ARG, const void *GOT_ARG, \
+                                     void *UDATA_ARG)
+
+/**
+ * @brief Define an upstream-style custom value printer returning printf int
+ * status (without udata parameter), wrapping greatest_printf_cb under the hood.
+ * @param NAME Static callback function identifier.
+ * @param VAL_ARG Parameter identifier for const void * value pointer.
+ */
+#define GREATEST_PRINTF_CB(NAME, VAL_ARG)                                      \
+  static int greatest_pr_body_##NAME(const void *VAL_ARG);                     \
+  NO_DISCARD static greatest_err_t NAME(const void *greatest_pr_v,             \
+                                        void *greatest_pr_u) {                 \
+    if (greatest_pr_v == NULL) {                                               \
+      return GREATEST_ERR_NULL_ARG;                                            \
+    }                                                                          \
+    greatest_info.cb_udata_last = greatest_pr_u;                               \
+    greatest_info.cb_err = GREATEST_ERR_SUCCESS;                               \
+    if (greatest_pr_body_##NAME(greatest_pr_v) < 0) {                          \
+      return GREATEST_ERR_FAILURE;                                             \
+    }                                                                          \
+    return greatest_info.cb_err;                                               \
+  }                                                                            \
+  static int greatest_pr_body_##NAME(const void *VAL_ARG)
+
+/**
+ * @brief Define an upstream-style custom value printer with void *UDATA_ARG.
+ * @param NAME Static callback function identifier.
+ * @param VAL_ARG Parameter identifier for const void * value pointer.
+ * @param UDATA_ARG Parameter identifier for void * closure pointer.
+ */
+#define GREATEST_PRINTF_CB_UDATA(NAME, VAL_ARG, UDATA_ARG)                     \
+  static int greatest_pr_body_##NAME(const void *VAL_ARG, void *UDATA_ARG);    \
+  NO_DISCARD static greatest_err_t NAME(const void *greatest_pr_v,             \
+                                        void *greatest_pr_u) {                 \
+    if (greatest_pr_v == NULL) {                                               \
+      return GREATEST_ERR_NULL_ARG;                                            \
+    }                                                                          \
+    greatest_info.cb_err = GREATEST_ERR_SUCCESS;                               \
+    if (greatest_pr_body_##NAME(greatest_pr_v, greatest_pr_u) < 0) {           \
+      return GREATEST_ERR_FAILURE;                                             \
+    }                                                                          \
+    return greatest_info.cb_err;                                               \
+  }                                                                            \
+  static int greatest_pr_body_##NAME(const void *VAL_ARG, void *UDATA_ARG)
+
+/**
+ * @brief Initialize greatest global runner state and exit on failure.
+ */
+#define GREATEST_INIT() GREATEST_RUNNER_CALL("greatest_init", greatest_init())
 
 /**
  * @brief Print summary report and exit on failure.
  */
 #define GREATEST_PRINT_REPORT()                                                \
+  GREATEST_RUNNER_CALL("greatest_print_report", greatest_print_report())
+
+/**
+ * @brief Populate a struct greatest_report_t summary and handle errors.
+ * @param REPORT_PTR Pointer to struct greatest_report_t destination.
+ */
+#define GREATEST_GET_REPORT(REPORT_PTR)                                        \
   do {                                                                         \
-    greatest_err_t greatest_rep_rc = greatest_print_report();                  \
-    if (greatest_rep_rc != GREATEST_ERR_SUCCESS) {                             \
-      GREATEST_FPRINTF(GREATEST_STDERR,                                        \
-                       "greatest_print_report failed: " GREATEST_INT_FMT "\n", \
-                       (int)greatest_rep_rc);                                  \
-      GREATEST_EXIT(EXIT_FAILURE);                                             \
+    greatest_err_t greatest_grep_rc = greatest_get_report(REPORT_PTR);         \
+    if (greatest_grep_rc != GREATEST_ERR_SUCCESS) {                            \
+      GREATEST_HANDLE_RC("greatest_get_report", greatest_grep_rc);             \
     }                                                                          \
   } while (GREATEST_WHILE_0)
 
 /**
- * @brief Register a setup callback and exit on failure.
+ * @brief Evaluate to non-zero when all executed tests passed (0 failures).
+ */
+#define GREATEST_ALL_PASSED()                                                  \
+  ((greatest_all_passed(&greatest_info.all_passed) == GREATEST_ERR_SUCCESS &&  \
+    greatest_info.all_passed != 0)                                             \
+       ? 1                                                                     \
+       : 0)
+
+/**
+ * @brief Query active verbosity level as an unsigned int expression.
+ */
+#define GREATEST_GET_VERBOSITY() ((unsigned int)greatest_info.verbosity)
+
+/**
+ * @brief Register a setup callback and percolate/exit on failure.
  * @param CB Setup callback function pointer.
  * @param UDATA User data pointer passed to callback.
  */
 #define GREATEST_SET_SETUP_CB(CB, UDATA)                                       \
-  do {                                                                         \
-    greatest_err_t greatest_scb_rc = greatest_set_setup_cb((CB), (UDATA));     \
-    if (greatest_scb_rc != GREATEST_ERR_SUCCESS) {                             \
-      GREATEST_FPRINTF(GREATEST_STDERR,                                        \
-                       "greatest_set_setup_cb failed: " GREATEST_INT_FMT "\n", \
-                       (int)greatest_scb_rc);                                  \
-      GREATEST_EXIT(EXIT_FAILURE);                                             \
-    }                                                                          \
-  } while (GREATEST_WHILE_0)
+  GREATEST_RUNNER_CALL("greatest_set_setup_cb",                                \
+                       greatest_set_setup_cb((CB), (UDATA)))
 
 /**
- * @brief Register a teardown callback and exit on failure.
+ * @brief Register a teardown callback and percolate/exit on failure.
  * @param CB Teardown callback function pointer.
  * @param UDATA User data pointer passed to callback.
  */
 #define GREATEST_SET_TEARDOWN_CB(CB, UDATA)                                    \
-  do {                                                                         \
-    greatest_err_t greatest_tcb_rc = greatest_set_teardown_cb((CB), (UDATA));  \
-    if (greatest_tcb_rc != GREATEST_ERR_SUCCESS) {                             \
-      GREATEST_FPRINTF(GREATEST_STDERR,                                        \
-                       "greatest_set_teardown_cb failed: " GREATEST_INT_FMT    \
-                       "\n",                                                   \
-                       (int)greatest_tcb_rc);                                  \
-      GREATEST_EXIT(EXIT_FAILURE);                                             \
-    }                                                                          \
-  } while (GREATEST_WHILE_0)
+  GREATEST_RUNNER_CALL("greatest_set_teardown_cb",                             \
+                       greatest_set_teardown_cb((CB), (UDATA)))
 
 /**
- * @brief Register a suite-level setup callback and exit on failure.
+ * @brief Register a suite-level setup callback and percolate/exit on failure.
  * @param CB Suite setup callback function pointer.
  * @param UDATA User data pointer passed to callback.
  */
 #define GREATEST_SET_SUITE_SETUP_CB(CB, UDATA)                                 \
-  do {                                                                         \
-    greatest_err_t greatest_sscb_rc =                                          \
-        greatest_set_suite_setup_cb((CB), (UDATA));                            \
-    if (greatest_sscb_rc != GREATEST_ERR_SUCCESS) {                            \
-      GREATEST_FPRINTF(GREATEST_STDERR,                                        \
-                       "greatest_set_suite_setup_cb failed: " GREATEST_INT_FMT \
-                       "\n",                                                   \
-                       (int)greatest_sscb_rc);                                 \
-      GREATEST_EXIT(EXIT_FAILURE);                                             \
-    }                                                                          \
-  } while (GREATEST_WHILE_0)
+  GREATEST_RUNNER_CALL("greatest_set_suite_setup_cb",                          \
+                       greatest_set_suite_setup_cb((CB), (UDATA)))
 
 /**
- * @brief Register a suite-level teardown callback and exit on failure.
+ * @brief Register a suite-level teardown callback and percolate/exit on
+ * failure.
  * @param CB Suite teardown callback function pointer.
  * @param UDATA User data pointer passed to callback.
  */
 #define GREATEST_SET_SUITE_TEARDOWN_CB(CB, UDATA)                              \
-  do {                                                                         \
-    greatest_err_t greatest_stcb_rc =                                          \
-        greatest_set_suite_teardown_cb((CB), (UDATA));                         \
-    if (greatest_stcb_rc != GREATEST_ERR_SUCCESS) {                            \
-      GREATEST_FPRINTF(                                                        \
-          GREATEST_STDERR,                                                     \
-          "greatest_set_suite_teardown_cb failed: " GREATEST_INT_FMT "\n",     \
-          (int)greatest_stcb_rc);                                              \
-      GREATEST_EXIT(EXIT_FAILURE);                                             \
-    }                                                                          \
-  } while (GREATEST_WHILE_0)
+  GREATEST_RUNNER_CALL("greatest_set_suite_teardown_cb",                       \
+                       greatest_set_suite_teardown_cb((CB), (UDATA)))
+
+/**
+ * @brief Set suite substring filter in one line.
+ * @param FILTER Suite filter string (or NULL to clear).
+ */
+#define GREATEST_SET_SUITE_FILTER(FILTER)                                      \
+  GREATEST_RUNNER_CALL("greatest_set_suite_filter",                            \
+                       greatest_set_suite_filter(FILTER))
+
+/**
+ * @brief Set test substring filter in one line.
+ * @param FILTER Test filter string (or NULL to clear).
+ */
+#define GREATEST_SET_TEST_FILTER(FILTER)                                       \
+  GREATEST_RUNNER_CALL("greatest_set_test_filter",                             \
+                       greatest_set_test_filter(FILTER))
+
+/**
+ * @brief Set test exclusion substring filter in one line.
+ * @param FILTER Exclusion filter string (or NULL to clear).
+ */
+#define GREATEST_SET_TEST_EXCLUDE(FILTER)                                      \
+  GREATEST_RUNNER_CALL("greatest_set_test_exclude",                            \
+                       greatest_set_test_exclude(FILTER))
+
+/**
+ * @brief Apply a GoogleTest Suite.Test:-Exclude filter pattern in one line.
+ * @param PATTERN Null-terminated GTest filter pattern.
+ */
+#define GREATEST_SET_GTEST_FILTER(PATTERN)                                     \
+  GREATEST_RUNNER_CALL("greatest_set_gtest_filter",                            \
+                       greatest_set_gtest_filter(PATTERN))
+
+/**
+ * @brief Enable exact name matching for suite and test filters in one line.
+ */
+#define GREATEST_SET_EXACT_NAME_MATCH()                                        \
+  GREATEST_RUNNER_CALL("greatest_set_exact_name_match",                        \
+                       greatest_set_exact_name_match())
+
+/**
+ * @brief Enable stop-at-first-failure mode in one line.
+ */
+#define GREATEST_STOP_AT_FIRST_FAIL()                                          \
+  GREATEST_RUNNER_CALL("greatest_stop_at_first_fail",                          \
+                       greatest_stop_at_first_fail())
+
+/**
+ * @brief Enable abort-on-failure mode in one line.
+ */
+#define GREATEST_ENABLE_ABORT_ON_FAIL()                                        \
+  GREATEST_RUNNER_CALL("greatest_abort_on_fail", greatest_abort_on_fail())
+
+/**
+ * @brief Enable dry-run test listing mode in one line.
+ */
+#define GREATEST_SET_LIST_ONLY()                                               \
+  GREATEST_RUNNER_CALL("greatest_list_only", greatest_list_only())
+
+/**
+ * @brief Set runner verbosity level in one line.
+ * @param LEVEL Verbosity level (0..255).
+ */
+#define GREATEST_SET_VERBOSITY(LEVEL)                                          \
+  GREATEST_RUNNER_CALL("greatest_set_verbosity", greatest_set_verbosity(LEVEL))
+
+/**
+ * @brief Enable a greatest_flag_t runner flag bit in one line.
+ * @param FLAG Flag bitmask value.
+ */
+#define GREATEST_SET_FLAG(FLAG)                                                \
+  GREATEST_RUNNER_CALL("greatest_set_flag", greatest_set_flag(FLAG))
+
+/**
+ * @brief Set the dynamic suffix for the next executed test in one line.
+ * @param SUFFIX Null-terminated suffix string (or NULL to clear).
+ */
+#define GREATEST_SET_TEST_SUFFIX(SUFFIX)                                       \
+  GREATEST_RUNNER_CALL("greatest_set_test_suffix",                             \
+                       greatest_set_test_suffix(SUFFIX))
+
+/**
+ * @brief Enable or disable golden snapshot file update mode in one line.
+ * @param ENABLE Non-zero to update snapshots, 0 to verify snapshots.
+ */
+#define GREATEST_SET_UPDATE_SNAPSHOTS(ENABLE)                                  \
+  GREATEST_RUNNER_CALL("greatest_set_update_snapshots",                        \
+                       greatest_set_update_snapshots(ENABLE))
+
+/**
+ * @brief Select active structured output report format in one line.
+ * @param FMT Output format enum of type greatest_output_fmt_t.
+ */
+#define GREATEST_SET_OUTPUT_FORMAT(FMT)                                        \
+  GREATEST_RUNNER_CALL("greatest_set_output_format",                           \
+                       greatest_set_output_format(FMT))
+
+/**
+ * @brief Open a structured report output file in one line.
+ * @param PATH Destination file path (use FAT16 8.3 names when targeting DOS).
+ * @param FMT Output format enum of type greatest_output_fmt_t.
+ */
+#define GREATEST_OPEN_REPORT_FILE(PATH, FMT)                                   \
+  GREATEST_RUNNER_CALL("greatest_open_report_file",                            \
+                       greatest_open_report_file((PATH), (FMT)))
+
+/**
+ * @brief Close any owned structured report output file in one line.
+ */
+#define GREATEST_CLOSE_REPORT_FILE()                                           \
+  GREATEST_RUNNER_CALL("greatest_close_report_file",                           \
+                       greatest_close_report_file())
+
+/**
+ * @brief Apply GREATEST_* / GTEST_* / TEAMCITY_* environment variables in one
+ * line.
+ */
+#define GREATEST_APPLY_ENV()                                                   \
+  GREATEST_RUNNER_CALL("greatest_apply_env", greatest_apply_env())
 
 /**
  * @brief Register a per-test LIFO cleanup callback, failing test on overflow.
@@ -158,6 +556,202 @@ extern "C" {
       GREATEST_FAILm("GREATEST_DEFER registration failed");                    \
     }                                                                          \
   } while (GREATEST_WHILE_0)
+
+/**
+ * @brief Register a heap pointer to be released via GREATEST_FREE at test end.
+ * @param PTR Heap pointer to free in LIFO order.
+ */
+#define GREATEST_DEFER_FREE(PTR) GREATEST_DEFER(greatest_defer_free_cb, (PTR))
+
+/**
+ * @brief Execute a greatest_err_t helper inside a TEST, failing the test on
+ * non-zero return without incrementing the assertion counter.
+ * @param EXPR Expression evaluating to greatest_err_t.
+ */
+#define GREATEST_TRY(EXPR)                                                     \
+  do {                                                                         \
+    greatest_err_t greatest_try_rc = (EXPR);                                   \
+    if (greatest_try_rc != GREATEST_ERR_SUCCESS) {                             \
+      GREATEST_FAILm("GREATEST_TRY failed");                                   \
+    }                                                                          \
+  } while (GREATEST_WHILE_0)
+
+/** @brief Reset OOM rules and tracked heap counters inside a TEST. */
+#define GREATEST_OOM_RESET() GREATEST_TRY(greatest_oom_reset())
+/**
+ * @brief Arm OOM fault at 1-based allocation K inside a TEST.
+ * @param K 1-based allocation index (0 disables).
+ * @param STICKY 1 for sticky mode, 0 for single-shot mode.
+ */
+#define GREATEST_OOM_FAIL_AFTER(K, STICKY)                                     \
+  GREATEST_TRY(greatest_oom_fail_after((K), (STICKY)))
+/**
+ * @brief Arm periodic OOM fault every PERIOD allocations inside a TEST.
+ * @param PERIOD Allocation cadence (0 disables).
+ */
+#define GREATEST_OOM_FAIL_EVERY(PERIOD)                                        \
+  GREATEST_TRY(greatest_oom_fail_every(PERIOD))
+/**
+ * @brief Cap maximum single tracked allocation size inside a TEST.
+ * @param BYTES Max bytes per single allocation (0 = unlimited).
+ */
+#define GREATEST_OOM_SET_MAX_SINGLE(BYTES)                                     \
+  GREATEST_TRY(greatest_oom_set_max_single(BYTES))
+/**
+ * @brief Cap total live tracked heap budget inside a TEST.
+ * @param BYTES Max live heap bytes (0 = unlimited).
+ */
+#define GREATEST_OOM_SET_BUDGET(BYTES)                                         \
+  GREATEST_TRY(greatest_oom_set_budget(BYTES))
+/**
+ * @brief Populate a greatest_allocator_t vtable bound to the OOM tracker.
+ * @param OUT_AL Pointer to greatest_allocator_t destination.
+ */
+#define GREATEST_OOM_GET_ALLOCATOR(OUT_AL)                                     \
+  GREATEST_TRY(greatest_oom_get_allocator(OUT_AL))
+/**
+ * @brief Allocate tracked memory inside a TEST, failing the test on OOM.
+ * @param SZ Number of bytes to allocate.
+ * @param OUT_PTR Pointer to void * output variable.
+ */
+#define GREATEST_OOM_ALLOC(SZ, OUT_PTR)                                        \
+  GREATEST_TRY(GREATEST_TRACK_ALLOC((SZ), (OUT_PTR)))
+/**
+ * @brief Zero-allocate tracked array memory inside a TEST, failing on OOM.
+ * @param N Element count.
+ * @param SZ Element size in bytes.
+ * @param OUT_PTR Pointer to void * output variable.
+ */
+#define GREATEST_OOM_CALLOC(N, SZ, OUT_PTR)                                    \
+  GREATEST_TRY(GREATEST_TRACK_CALLOC((N), (SZ), (OUT_PTR)))
+/**
+ * @brief Reallocate tracked memory inside a TEST, failing on OOM.
+ * @param PTR Existing tracked pointer (or NULL).
+ * @param SZ New size in bytes.
+ * @param OUT_PTR Pointer to void * output variable.
+ */
+#define GREATEST_OOM_REALLOC(PTR, SZ, OUT_PTR)                                 \
+  GREATEST_TRY(GREATEST_TRACK_REALLOC((PTR), (SZ), (OUT_PTR)))
+/**
+ * @brief Free tracked memory inside a TEST, failing on double/invalid free.
+ * @param PTR Tracked pointer to release.
+ */
+#define GREATEST_OOM_FREE(PTR) GREATEST_TRY(GREATEST_TRACK_FREE(PTR))
+
+/**
+ * @brief Initialize a greatest_spy_t call-sequence ring inside a TEST.
+ * @param SPY Pointer to greatest_spy_t.
+ */
+#define GREATEST_SPY_INIT(SPY) GREATEST_TRY(greatest_spy_init(SPY))
+/**
+ * @brief Clear a greatest_spy_t call-sequence ring inside a TEST.
+ * @param SPY Pointer to greatest_spy_t.
+ */
+#define GREATEST_SPY_CLEAR(SPY) GREATEST_TRY(greatest_spy_clear(SPY))
+/**
+ * @brief Record an event name into a greatest_spy_t inside a TEST.
+ * @param SPY Pointer to greatest_spy_t.
+ * @param EVENT Static/persistent event label string.
+ */
+#define GREATEST_SPY_RECORD(SPY, EVENT)                                        \
+  GREATEST_TRY(greatest_spy_record((SPY), (EVENT)))
+
+/**
+ * @brief Initialize a deterministic greatest_vclock_t inside a TEST.
+ * @param CLK Pointer to greatest_vclock_t.
+ * @param SEC Initial whole seconds.
+ * @param NSEC Initial sub-second nanoseconds.
+ */
+#define GREATEST_VCLOCK_INIT(CLK, SEC, NSEC)                                   \
+  GREATEST_TRY(greatest_vclock_init((CLK), (SEC), (NSEC)))
+/**
+ * @brief Advance a greatest_vclock_t by milliseconds inside a TEST.
+ * @param CLK Pointer to greatest_vclock_t.
+ * @param MS Milliseconds to add.
+ */
+#define GREATEST_VCLOCK_ADVANCE_MS(CLK, MS)                                    \
+  GREATEST_TRY(greatest_vclock_advance_ms((CLK), (MS)))
+/**
+ * @brief Advance a greatest_vclock_t by microseconds inside a TEST.
+ * @param CLK Pointer to greatest_vclock_t.
+ * @param US Microseconds to add.
+ */
+#define GREATEST_VCLOCK_ADVANCE_US(CLK, US)                                    \
+  GREATEST_TRY(greatest_vclock_advance_us((CLK), (US)))
+/**
+ * @brief Query elapsed milliseconds from a greatest_vclock_t inside a TEST.
+ * @param CLK Pointer to const greatest_vclock_t.
+ * @param OUT_MS Pointer to unsigned long output milliseconds.
+ */
+#define GREATEST_VCLOCK_NOW_MS(CLK, OUT_MS)                                    \
+  GREATEST_TRY(greatest_vclock_now_ms((CLK), (OUT_MS)))
+
+/**
+ * @brief Initialize a greatest_mock_stream_t duplex stream inside a TEST.
+ * @param S Pointer to greatest_mock_stream_t.
+ * @param RX Readable byte buffer (or NULL when RX_LEN == 0).
+ * @param RX_LEN Readable byte length.
+ * @param TX Writable byte buffer (or NULL when TX_CAP == 0).
+ * @param TX_CAP Writable buffer capacity.
+ */
+#define GREATEST_MOCK_STREAM_INIT(S, RX, RX_LEN, TX, TX_CAP)                   \
+  GREATEST_TRY(greatest_mock_stream_init((S), (RX), (RX_LEN), (TX), (TX_CAP)))
+/**
+ * @brief Configure per-call read/write chunk caps on a mock stream in a TEST.
+ * @param S Pointer to greatest_mock_stream_t.
+ * @param MAX_RD Maximum bytes per read (0 = unlimited).
+ * @param MAX_WR Maximum bytes per write (0 = unlimited).
+ */
+#define GREATEST_MOCK_STREAM_SET_CHUNKING(S, MAX_RD, MAX_WR)                   \
+  GREATEST_TRY(greatest_mock_stream_set_chunking((S), (MAX_RD), (MAX_WR)))
+/**
+ * @brief Arm deterministic I/O fault injection on a mock stream in a TEST.
+ * @param S Pointer to greatest_mock_stream_t.
+ * @param AT_OP 1-based operation index at which to fail (0 = disabled).
+ * @param ERR Error enum returned when AT_OP is reached.
+ */
+#define GREATEST_MOCK_STREAM_INJECT_FAULT(S, AT_OP, ERR)                       \
+  GREATEST_TRY(greatest_mock_stream_inject_fault((S), (AT_OP), (ERR)))
+/**
+ * @brief Read bytes from a greatest_mock_stream_t inside a TEST.
+ * @param S Pointer to greatest_mock_stream_t.
+ * @param DST Destination buffer.
+ * @param MAX_LEN Maximum bytes to read.
+ * @param OUT_GOT Pointer to size_t receiving bytes transferred.
+ */
+#define GREATEST_MOCK_STREAM_READ(S, DST, MAX_LEN, OUT_GOT)                    \
+  GREATEST_TRY(greatest_mock_stream_read((S), (DST), (MAX_LEN), (OUT_GOT)))
+/**
+ * @brief Write bytes into a greatest_mock_stream_t inside a TEST.
+ * @param S Pointer to greatest_mock_stream_t.
+ * @param SRC Source byte buffer.
+ * @param LEN Number of bytes requested to write.
+ * @param OUT_WROTE Pointer to size_t receiving bytes transferred.
+ */
+#define GREATEST_MOCK_STREAM_WRITE(S, SRC, LEN, OUT_WROTE)                     \
+  GREATEST_TRY(greatest_mock_stream_write((S), (SRC), (LEN), (OUT_WROTE)))
+
+/**
+ * @brief Emit a CTest/CDash integer <DartMeasurement> tag inside a TEST.
+ * @param NAME Measurement tag name.
+ * @param VAL Signed long integer measurement value.
+ */
+#define GREATEST_EMIT_DART_INT(NAME, VAL)                                      \
+  GREATEST_TRY(greatest_emit_dart_int((NAME), (VAL)))
+/**
+ * @brief Emit a CTest/CDash floating-point <DartMeasurement> tag inside a TEST.
+ * @param NAME Measurement tag name.
+ * @param VAL Floating-point measurement value.
+ */
+#define GREATEST_EMIT_DART_FLOAT(NAME, VAL)                                    \
+  GREATEST_TRY(greatest_emit_dart_float((NAME), (VAL)))
+/**
+ * @brief Emit a CTest/CDash text <DartMeasurement> tag inside a TEST.
+ * @param NAME Measurement tag name.
+ * @param VAL Null-terminated measurement text value.
+ */
+#define GREATEST_EMIT_DART_TEXT(NAME, VAL)                                     \
+  GREATEST_TRY(greatest_emit_dart_text((NAME), (VAL)))
 
 /**
  * @brief Push a named context label onto the active failure breadcrumb stack.
@@ -199,30 +793,44 @@ extern "C" {
   } while (GREATEST_WHILE_0)
 
 /**
+ * @brief Route a non-zero greatest_err_t into greatest_info.suite_err inside
+ * an active SUITE body or exit at top level.
+ * @param FUNC_STR String literal naming the failed greatest_* API.
+ * @param RC Non-zero greatest_err_t error code.
+ */
+#define GREATEST_HANDLE_RC(FUNC_STR, RC)                                       \
+  do {                                                                         \
+    if (greatest_info.in_suite != 0U && greatest_info.running_test == 0U) {    \
+      greatest_info.suite_err = (RC);                                          \
+    } else {                                                                   \
+      GREATEST_FPRINTF(GREATEST_STDERR,                                        \
+                       FUNC_STR " failed: " GREATEST_INT_FMT "\n", (int)(RC)); \
+      GREATEST_EXIT(EXIT_FAILURE);                                             \
+    }                                                                          \
+  } while (GREATEST_WHILE_0)
+
+/**
  * @brief Run a test in the current suite.
  * @param TEST Identifier of the zero-argument test function.
  */
 #define GREATEST_RUN_TEST(TEST)                                                \
   do {                                                                         \
-    int greatest_should_run = 0;                                               \
-    greatest_err_t greatest_rc =                                               \
-        greatest_test_pre(#TEST, &greatest_should_run);                        \
-    if (greatest_rc != GREATEST_ERR_SUCCESS) {                                 \
-      GREATEST_FPRINTF(GREATEST_STDERR,                                        \
-                       "greatest_test_pre failed: " GREATEST_INT_FMT "\n",     \
-                       (int)greatest_rc);                                      \
-      GREATEST_EXIT(EXIT_FAILURE);                                             \
-    } else if (greatest_should_run == 1) {                                     \
-      greatest_test_res res = GREATEST_SAVE_CONTEXT();                         \
-      if (res == GREATEST_TEST_RES_PASS) {                                     \
-        res = TEST();                                                          \
-      }                                                                        \
-      greatest_rc = greatest_test_post(res);                                   \
+    if (greatest_info.in_suite == 0U || greatest_info.running_test != 0U ||    \
+        greatest_info.suite_err == GREATEST_ERR_SUCCESS) {                     \
+      int greatest_should_run = 0;                                             \
+      greatest_err_t greatest_rc =                                             \
+          greatest_test_pre(#TEST, &greatest_should_run);                      \
       if (greatest_rc != GREATEST_ERR_SUCCESS) {                               \
-        GREATEST_FPRINTF(GREATEST_STDERR,                                      \
-                         "greatest_test_post failed: " GREATEST_INT_FMT "\n",  \
-                         (int)greatest_rc);                                    \
-        GREATEST_EXIT(EXIT_FAILURE);                                           \
+        GREATEST_HANDLE_RC("greatest_test_pre", greatest_rc);                  \
+      } else if (greatest_should_run == 1) {                                   \
+        greatest_test_res res = GREATEST_SAVE_CONTEXT();                       \
+        if (res == GREATEST_TEST_RES_PASS) {                                   \
+          res = TEST();                                                        \
+        }                                                                      \
+        greatest_rc = greatest_test_post(res);                                 \
+        if (greatest_rc != GREATEST_ERR_SUCCESS) {                             \
+          GREATEST_HANDLE_RC("greatest_test_post", greatest_rc);               \
+        }                                                                      \
       }                                                                        \
     }                                                                          \
   } while (GREATEST_WHILE_0)
@@ -232,16 +840,8 @@ extern "C" {
  * @param TEST Identifier of the test function to reference without running.
  */
 #define GREATEST_IGNORE_TEST(TEST)                                             \
-  do {                                                                         \
-    greatest_err_t greatest_ign_rc = greatest_ignore_test_fn(0, &(TEST));      \
-    if (greatest_ign_rc != GREATEST_ERR_SUCCESS) {                             \
-      GREATEST_FPRINTF(GREATEST_STDERR,                                        \
-                       "greatest_ignore_test_fn failed: " GREATEST_INT_FMT     \
-                       "\n",                                                   \
-                       (int)greatest_ign_rc);                                  \
-      GREATEST_EXIT(EXIT_FAILURE);                                             \
-    }                                                                          \
-  } while (GREATEST_WHILE_0)
+  GREATEST_RUNNER_CALL("greatest_ignore_test_fn",                              \
+                       greatest_ignore_test_fn(0, &(TEST)))
 
 /**
  * @brief Run a test in the current suite with one void * argument,
@@ -251,25 +851,22 @@ extern "C" {
  */
 #define GREATEST_RUN_TEST1(TEST, ENV)                                          \
   do {                                                                         \
-    int greatest_should_run = 0;                                               \
-    greatest_err_t greatest_rc =                                               \
-        greatest_test_pre(#TEST, &greatest_should_run);                        \
-    if (greatest_rc != GREATEST_ERR_SUCCESS) {                                 \
-      GREATEST_FPRINTF(GREATEST_STDERR,                                        \
-                       "greatest_test_pre failed: " GREATEST_INT_FMT "\n",     \
-                       (int)greatest_rc);                                      \
-      GREATEST_EXIT(EXIT_FAILURE);                                             \
-    } else if (greatest_should_run == 1) {                                     \
-      greatest_test_res res = GREATEST_SAVE_CONTEXT();                         \
-      if (res == GREATEST_TEST_RES_PASS) {                                     \
-        res = TEST(ENV);                                                       \
-      }                                                                        \
-      greatest_rc = greatest_test_post(res);                                   \
+    if (greatest_info.in_suite == 0U || greatest_info.running_test != 0U ||    \
+        greatest_info.suite_err == GREATEST_ERR_SUCCESS) {                     \
+      int greatest_should_run = 0;                                             \
+      greatest_err_t greatest_rc =                                             \
+          greatest_test_pre(#TEST, &greatest_should_run);                      \
       if (greatest_rc != GREATEST_ERR_SUCCESS) {                               \
-        GREATEST_FPRINTF(GREATEST_STDERR,                                      \
-                         "greatest_test_post failed: " GREATEST_INT_FMT "\n",  \
-                         (int)greatest_rc);                                    \
-        GREATEST_EXIT(EXIT_FAILURE);                                           \
+        GREATEST_HANDLE_RC("greatest_test_pre", greatest_rc);                  \
+      } else if (greatest_should_run == 1) {                                   \
+        greatest_test_res res = GREATEST_SAVE_CONTEXT();                       \
+        if (res == GREATEST_TEST_RES_PASS) {                                   \
+          res = TEST(ENV);                                                     \
+        }                                                                      \
+        greatest_rc = greatest_test_post(res);                                 \
+        if (greatest_rc != GREATEST_ERR_SUCCESS) {                             \
+          GREATEST_HANDLE_RC("greatest_test_post", greatest_rc);               \
+        }                                                                      \
       }                                                                        \
     }                                                                          \
   } while (GREATEST_WHILE_0)
@@ -282,14 +879,7 @@ extern "C" {
  */
 #define GREATEST_RUN_TEST_WITH_SUFFIX(TEST_FN, ARG, SUFFIX)                    \
   do {                                                                         \
-    greatest_err_t greatest_suf_rc = greatest_set_test_suffix((SUFFIX));       \
-    if (greatest_suf_rc != GREATEST_ERR_SUCCESS) {                             \
-      GREATEST_FPRINTF(GREATEST_STDERR,                                        \
-                       "greatest_set_test_suffix failed: " GREATEST_INT_FMT    \
-                       "\n",                                                   \
-                       (int)greatest_suf_rc);                                  \
-      GREATEST_EXIT(EXIT_FAILURE);                                             \
-    }                                                                          \
+    GREATEST_SET_TEST_SUFFIX(SUFFIX);                                          \
     GREATEST_RUN_TEST1(TEST_FN, ARG);                                          \
   } while (GREATEST_WHILE_0)
 
@@ -320,28 +910,26 @@ extern "C" {
  */
 #define GREATEST_RUN_OOM_TEST(CB, UDATA, STICKY)                               \
   do {                                                                         \
-    int greatest_should_run = 0;                                               \
-    greatest_err_t greatest_rc = greatest_test_pre(#CB, &greatest_should_run); \
-    if (greatest_rc != GREATEST_ERR_SUCCESS) {                                 \
-      GREATEST_FPRINTF(GREATEST_STDERR,                                        \
-                       "greatest_test_pre failed: " GREATEST_INT_FMT "\n",     \
-                       (int)greatest_rc);                                      \
-      GREATEST_EXIT(EXIT_FAILURE);                                             \
-    } else if (greatest_should_run == 1) {                                     \
-      unsigned long greatest_oom_steps = 0UL;                                  \
-      greatest_err_t greatest_sweep_rc = greatest_run_oom_sweep(               \
-          (CB), (UDATA), (STICKY), &greatest_oom_steps);                       \
-      greatest_test_res res =                                                  \
-          (greatest_sweep_rc == GREATEST_ERR_SUCCESS)                          \
-              ? GREATEST_TEST_RES_PASS                                         \
-              : greatest_record_fail(__FILE__, (unsigned int)__LINE__,         \
-                                     "exhaustive OOM sweep failed");           \
-      greatest_rc = greatest_test_post(res);                                   \
+    if (greatest_info.in_suite == 0U || greatest_info.running_test != 0U ||    \
+        greatest_info.suite_err == GREATEST_ERR_SUCCESS) {                     \
+      int greatest_should_run = 0;                                             \
+      greatest_err_t greatest_rc =                                             \
+          greatest_test_pre(#CB, &greatest_should_run);                        \
       if (greatest_rc != GREATEST_ERR_SUCCESS) {                               \
-        GREATEST_FPRINTF(GREATEST_STDERR,                                      \
-                         "greatest_test_post failed: " GREATEST_INT_FMT "\n",  \
-                         (int)greatest_rc);                                    \
-        GREATEST_EXIT(EXIT_FAILURE);                                           \
+        GREATEST_HANDLE_RC("greatest_test_pre", greatest_rc);                  \
+      } else if (greatest_should_run == 1) {                                   \
+        unsigned long greatest_oom_steps = 0UL;                                \
+        greatest_err_t greatest_sweep_rc = greatest_run_oom_sweep(             \
+            (CB), (UDATA), (STICKY), &greatest_oom_steps);                     \
+        greatest_test_res res =                                                \
+            (greatest_sweep_rc == GREATEST_ERR_SUCCESS)                        \
+                ? GREATEST_TEST_RES_PASS                                       \
+                : greatest_record_fail(__FILE__, (unsigned int)__LINE__,       \
+                                       "exhaustive OOM sweep failed");         \
+        greatest_rc = greatest_test_post(res);                                 \
+        if (greatest_rc != GREATEST_ERR_SUCCESS) {                             \
+          GREATEST_HANDLE_RC("greatest_test_post", greatest_rc);               \
+        }                                                                      \
       }                                                                        \
     }                                                                          \
   } while (GREATEST_WHILE_0)
@@ -353,25 +941,22 @@ extern "C" {
  */
 #define GREATEST_RUN_TESTp(TEST, ...)                                          \
   do {                                                                         \
-    int greatest_should_run = 0;                                               \
-    greatest_err_t greatest_rc =                                               \
-        greatest_test_pre(#TEST, &greatest_should_run);                        \
-    if (greatest_rc != GREATEST_ERR_SUCCESS) {                                 \
-      GREATEST_FPRINTF(GREATEST_STDERR,                                        \
-                       "greatest_test_pre failed: " GREATEST_INT_FMT "\n",     \
-                       (int)greatest_rc);                                      \
-      GREATEST_EXIT(EXIT_FAILURE);                                             \
-    } else if (greatest_should_run == 1) {                                     \
-      greatest_test_res res = GREATEST_SAVE_CONTEXT();                         \
-      if (res == GREATEST_TEST_RES_PASS) {                                     \
-        res = TEST(__VA_ARGS__);                                               \
-      }                                                                        \
-      greatest_rc = greatest_test_post(res);                                   \
+    if (greatest_info.in_suite == 0U || greatest_info.running_test != 0U ||    \
+        greatest_info.suite_err == GREATEST_ERR_SUCCESS) {                     \
+      int greatest_should_run = 0;                                             \
+      greatest_err_t greatest_rc =                                             \
+          greatest_test_pre(#TEST, &greatest_should_run);                      \
       if (greatest_rc != GREATEST_ERR_SUCCESS) {                               \
-        GREATEST_FPRINTF(GREATEST_STDERR,                                      \
-                         "greatest_test_post failed: " GREATEST_INT_FMT "\n",  \
-                         (int)greatest_rc);                                    \
-        GREATEST_EXIT(EXIT_FAILURE);                                           \
+        GREATEST_HANDLE_RC("greatest_test_pre", greatest_rc);                  \
+      } else if (greatest_should_run == 1) {                                   \
+        greatest_test_res res = GREATEST_SAVE_CONTEXT();                       \
+        if (res == GREATEST_TEST_RES_PASS) {                                   \
+          res = TEST(__VA_ARGS__);                                             \
+        }                                                                      \
+        greatest_rc = greatest_test_post(res);                                 \
+        if (greatest_rc != GREATEST_ERR_SUCCESS) {                             \
+          GREATEST_HANDLE_RC("greatest_test_post", greatest_rc);               \
+        }                                                                      \
       }                                                                        \
     }                                                                          \
   } while (GREATEST_WHILE_0)
@@ -381,6 +966,8 @@ extern "C" {
 #define GREATEST_IS_VERBOSE() ((greatest_info.verbosity) > 0)
 /** @brief Check if the test runner is in list-only mode. */
 #define GREATEST_LIST_ONLY() (greatest_info.flags & GREATEST_FLAG_LIST_ONLY)
+/** @brief Check if the test runner is in GoogleTest list-tests mode. */
+#define GREATEST_GTEST_LIST() (greatest_info.flags & GREATEST_FLAG_GTEST_LIST)
 /** @brief Check if the test runner stops at first failure. */
 #define GREATEST_FIRST_FAIL() (greatest_info.flags & GREATEST_FLAG_FIRST_FAIL)
 /** @brief Check if the test runner aborts on failure. */

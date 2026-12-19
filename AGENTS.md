@@ -17,12 +17,10 @@ This document defines the exact patterns, idioms, and constraints AI coding agen
 - **Zero `(void)` Discards & Universal `NO_DISCARD`:**
   - Every non-void, non-math function in `greatest.h` is annotated `NO_DISCARD` (`[[nodiscard]]` / `__attribute__((warn_unused_result))` / `_Check_return_`) and returns `greatest_err_t` (or `greatest_test_res` for `TEST` functions).
   - **Never** cast calls to `(void)`. Always capture `greatest_err_t rc = greatest_*();` and assert `ASSERT_OK(rc);` inside tests, or percolate `if (rc != GREATEST_ERR_SUCCESS) { return rc; }` inside callbacks and `SUITE` functions.
-- **Fork Signature Differences vs. Upstream `silentbicycle/greatest`:**
-  - `SUITE(my_suite)` returns `greatest_err_t`—always end suites with `return GREATEST_ERR_SUCCESS;`.
-  - `greatest_setup_cb`, `greatest_teardown_cb`, `greatest_suite_lifecycle_cb`, and `greatest_defer_cb` all have signature `greatest_err_t cb(void *udata)`.
-  - `greatest_equal_cb` has signature `greatest_err_t cb(const void *expd, const void *got, void *udata, int *out_equal)`.
-  - `greatest_printf_cb` has signature `greatest_err_t cb(const void *t, void *udata)`.
-  - `greatest_enum_str_fun` has signature `greatest_err_t fn(int value, const char **out_str)`.
+- **Zero-Extra-Line Macro Mode vs. Under-the-Hood `greatest_err_t` Percolation:**
+  - `SUITE(my_suite)` has `void` signature matching upstream (`SUITE(my_suite) { RUN_TEST(my_test); }`—no trailing `return GREATEST_ERR_SUCCESS;` required); under the hood, internal `greatest_err_t` errors percolate automatically via `greatest_info.suite_err` (and `SUITE_TRY(expr)` / `SUITE_FAIL(err)`) through `greatest_run_suite()`.
+  - Zero-return callback macros `SETUP_CB(fn)` / `SETUP_CB_ARG(fn, arg)`, `TEARDOWN_CB*`, `SUITE_SETUP_CB*`, `SUITE_TEARDOWN_CB*`, `DEFER_CB(fn, ptr)` (plus 1-line `DEFER_FREE(ptr)`), `ENUM_STR_CB(fn, val)`, `EQUAL_CB(fn, exp, got)` / `EQUAL_CB_UDATA(...)`, and `PRINTF_CB(fn, val)` / `PRINTF_CB_UDATA(...)` match upstream line counts while generating `NO_DISCARD static greatest_err_t` callbacks under the hood (raw `greatest_err_t` callbacks also remain directly supported).
+  - 1-line runner and in-test macros (`GET_REPORT(&rep)`, `ALL_PASSED()`, `GET_VERBOSITY()`, `SET_*`, `TRY(expr)`, `OOM_*`, `SPY_*`, `VCLOCK_*`, `MOCK_STREAM_*`, `EMIT_DART_*`) check and percolate `greatest_err_t` automatically without manual `rc` boilerplate.
 
 ---
 
@@ -44,7 +42,7 @@ target_link_libraries(project_tests PRIVATE greatest::greatest)
 ```
 
 - **Main runner file (`tests/test_main.c`):** Define `#define GREATEST_IMPLEMENTATION` before `#include "greatest.h"` (or place `GREATEST_MAIN_DEFS();` at file scope), declare external suites with `SUITE_EXTERN(http_suite);`, and use `GREATEST_MAIN_BEGIN()` / `RUN_SUITE(http_suite)` / `GREATEST_MAIN_END()`.
-- **Additional suite files (`tests/test_http.c`):** Simply `#include "greatest.h"` (without `GREATEST_IMPLEMENTATION` or `GREATEST_MAIN_DEFS()`) and define `SUITE(http_suite) { ... return GREATEST_ERR_SUCCESS; }`.
+- **Additional suite files (`tests/test_http.c`):** Simply `#include "greatest.h"` (without `GREATEST_IMPLEMENTATION` or `GREATEST_MAIN_DEFS()`) and define `SUITE(http_suite) { RUN_TEST(test_get); }`.
 
 ---
 
@@ -232,19 +230,14 @@ TEST test_http_chunked_wire_and_timeout(void) {
   size_t total_rx = 0U;
   size_t got = 0U;
   unsigned long elapsed_ms = 0UL;
-  greatest_err_t rc = GREATEST_ERR_SUCCESS;
 
   /* Force every read() to return at most 3 bytes (partial recv simulation) */
-  rc = greatest_mock_stream_init(&stream, wire_rx, strlen(wire_rx),
-                                 tx_wire, sizeof(tx_wire));
-  ASSERT_OK(rc);
-  rc = greatest_mock_stream_set_chunking(&stream, 3U, 4U);
-  ASSERT_OK(rc);
+  MOCK_STREAM_INIT(&stream, wire_rx, strlen(wire_rx), tx_wire, sizeof(tx_wire));
+  MOCK_STREAM_SET_CHUNKING(&stream, 3U, 4U);
 
   for (;;) {
-    rc = greatest_mock_stream_read(&stream, &rx_accum[total_rx],
-                                   sizeof(rx_accum) - total_rx, &got);
-    ASSERT_OK(rc);
+    MOCK_STREAM_READ(&stream, &rx_accum[total_rx], sizeof(rx_accum) - total_rx,
+                     &got);
     if (got == 0U) {
       break;
     }
@@ -254,32 +247,25 @@ TEST test_http_chunked_wire_and_timeout(void) {
   ASSERT_SPAN_CASE_EQ("content-length", 14U, &rx_accum[17], 14U);
 
   /* Advance virtual monotonic clock by 1500 ms in 0 ms real time */
-  rc = greatest_vclock_init(&clk, 0UL, 0UL);
-  ASSERT_OK(rc);
-  rc = greatest_vclock_advance_ms(&clk, 1500UL);
-  ASSERT_OK(rc);
-  rc = greatest_vclock_now_ms(&clk, &elapsed_ms);
-  ASSERT_OK(rc);
+  VCLOCK_INIT(&clk, 0UL, 0UL);
+  VCLOCK_ADVANCE_MS(&clk, 1500UL);
+  VCLOCK_NOW_MS(&clk, &elapsed_ms);
   ASSERT_EQ_ULONG(1500UL, elapsed_ms);
   PASS();
 }
 ```
 
-To test mid-stream `ECONNRESET` / `EIO` handling, call `greatest_mock_stream_inject_fault(&stream, fail_at_op_1_based, GREATEST_ERR_IO)` before invoking your parser.
+To test mid-stream `ECONNRESET` / `EIO` handling, call `MOCK_STREAM_INJECT_FAULT(&stream, fail_at_op_1_based, GREATEST_ERR_IO)` before invoking your parser.
 
 #### B. ORM Frameworks & Middleware Pipelines (`greatest_spy_t` + `RUN_TABLE` + `ASSERT_TEXT_EQ`)
 
-- Record hook/SQL execution order into a zero-allocation `greatest_spy_t` and verify in one line:
+- Record hook/SQL execution order into a zero-allocation `greatest_spy_t` and verify in one line per event:
   ```c
   greatest_spy_t spy;
-  greatest_err_t rc = greatest_spy_init(&spy);
-  ASSERT_OK(rc);
-  rc = greatest_spy_record(&spy, "BEGIN");
-  ASSERT_OK(rc);
-  rc = greatest_spy_record(&spy, "INSERT");
-  ASSERT_OK(rc);
-  rc = greatest_spy_record(&spy, "COMMIT");
-  ASSERT_OK(rc);
+  SPY_INIT(&spy);
+  SPY_RECORD(&spy, "BEGIN");
+  SPY_RECORD(&spy, "INSERT");
+  SPY_RECORD(&spy, "COMMIT");
   ASSERT_SPY_CSV(&spy, "BEGIN,INSERT,COMMIT");
   ```
 - Compare generated multi-line SQL migrations or JSON responses with `ASSERT_TEXT_EQ(expected_sql, actual_sql)` for O(1)-stack `Line L, Col C` caret diffs.
@@ -292,18 +278,15 @@ To test mid-stream `ECONNRESET` / `EIO` handling, call `greatest_mock_stream_inj
 - **Software-Rendered Framebuffer Tolerance (`#if GREATEST_USE_DISPLAY`):**
   Always wrap `ASSERT_PIXELS_NEAR(&exp_view, &got_view, max_channel_delta, max_bad_pixels)` in `#if GREATEST_USE_DISPLAY ... #endif` so the same test suite compiles cleanly on headless 16-bit MS-DOS (`GREATEST_USE_DISPLAY == 0`) while rendering full `16x8` ASCII diff heatmaps on desktop/CI targets.
 
-#### D. CI / IDE Structured Reporters & CTest `<DartMeasurement>` Telemetry
+#### D. CI / IDE Structured Reporters, Environment Auto-Detection & CTest `<DartMeasurement>` Telemetry
 
 - **13 Zero-Allocation C89 Reporters (`greatest_output_fmt_t`):**
-  Select via CLI flags (`--tap`, `--tap14`, `--junit`, `--sonarqube`, `--subunit`, `--dejagnu`, `--teamcity`, `--github`, `--json`, `--ctrf`, `--gtest-json`, `--sarif`, plus `--<fmt>-file <PATH>`) or programmatically via `greatest_set_output_format(fmt)` / `greatest_open_report_file("CTRF_01.JSN", GREATEST_OUTPUT_CTRF)` (always use uppercase FAT16 `8.3` paths when targeting MS-DOS / QEMU).
-- **CTest / CDash Inline Measurements (`--ctest-dart` / `greatest_emit_dart_*`):**
+  Select via CLI flags (`--tap`, `--tap14`, `--junit`, `--sonarqube`, `--subunit`, `--dejagnu`, `--teamcity`, `--github`, `--json`, `--ctrf`, `--gtest-json`, `--sarif`, plus `--<fmt>-file <PATH>`), environment variables (`GREATEST_OUTPUT=<fmt>|auto`, `GREATEST_OUTPUT_FILE=<PATH>`, `GTEST_OUTPUT=xml|json[:<PATH>]`, plus automatic `TEAMCITY_VERSION` / `TEAMCITY_PROCESS_FLOW_ID` detection in `greatest_apply_env()`), GoogleTest IDE adapter flags (`--gtest_list_tests`, `--gtest_filter=Suite.Test`, `--gtest_output=xml|json[:<PATH>]`), or programmatically via `greatest_set_output_format(fmt)` / `greatest_open_report_file("CTRF_01.JSN", GREATEST_OUTPUT_CTRF)` (always use uppercase FAT16 `8.3` paths when targeting MS-DOS / QEMU).
+- **CTest / CDash Inline Measurements (`--ctest-dart` / `EMIT_DART_*`):**
   ```c
-  greatest_err_t rc = greatest_emit_dart_int("PeakSlots", 12);
-  ASSERT_OK(rc);
-  rc = greatest_emit_dart_float("FrameTimeMs", 1.25);
-  ASSERT_OK(rc);
-  rc = greatest_emit_dart_text("Renderer", "software-rgba8888");
-  ASSERT_OK(rc);
+  EMIT_DART_INT("PeakSlots", 12);
+  EMIT_DART_FLOAT("FrameTimeMs", 1.25);
+  EMIT_DART_TEXT("Renderer", "software-rgba8888");
   ```
 
 ---

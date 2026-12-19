@@ -315,6 +315,13 @@ NO_DISCARD greatest_err_t greatest_test_pre(const char *name,
   match = match_filter && !match_exclude;
   if (GREATEST_LIST_ONLY()) {
     if (match) {
+      if ((g->flags & GREATEST_FLAG_GTEST_LIST) != 0U &&
+          g->current_suite_name == NULL) {
+        if (GREATEST_FPRINTF(GREATEST_STDOUT, "default.\n") < 0) {
+          return GREATEST_ERR_FAILURE;
+        }
+        g->current_suite_name = "default";
+      }
       if (GREATEST_FPRINTF(GREATEST_STDOUT, "  %s\n", g->name_buf) < 0) {
         return GREATEST_ERR_FAILURE;
       }
@@ -382,7 +389,7 @@ NO_DISCARD greatest_err_t greatest_do_fail(void) {
   const char *fail_kw = color ? "\x1b[31mFAIL\x1b[0m" : "FAIL";
   if (GREATEST_IS_VERBOSE()) {
     if (GREATEST_FPRINTF(
-            GREATEST_STDOUT, "%s %s: %s (%s:" GREATEST_UINT_FMT ")", fail_kw,
+            GREATEST_STDOUT, "%s %s: %s (" GREATEST_FILE_LINE_FMT ")", fail_kw,
             g->name_buf, g->msg != NULL ? g->msg : "",
             g->fail_file != NULL ? g->fail_file : "?", g->fail_line) < 0) {
       return GREATEST_ERR_FAILURE;
@@ -400,8 +407,8 @@ NO_DISCARD greatest_err_t greatest_do_fail(void) {
       g->col = 0U;
     }
     if (GREATEST_FPRINTF(
-            GREATEST_STDOUT, "%s %s: %s (%s:" GREATEST_UINT_FMT ")\n", fail_kw,
-            g->name_buf, g->msg != NULL ? g->msg : "",
+            GREATEST_STDOUT, "%s %s: %s (" GREATEST_FILE_LINE_FMT ")\n",
+            fail_kw, g->name_buf, g->msg != NULL ? g->msg : "",
             g->fail_file != NULL ? g->fail_file : "?", g->fail_line) < 0) {
       return GREATEST_ERR_FAILURE;
     }
@@ -589,6 +596,13 @@ NO_DISCARD greatest_err_t greatest_suite_pre(const char *suite_name,
     return rc;
   }
   greatest_info.current_suite_name = suite_name;
+  if (GREATEST_GTEST_LIST() && GREATEST_LIST_ONLY()) {
+    if (GREATEST_FPRINTF(GREATEST_STDOUT, "%s.\n", suite_name) < 0) {
+      return GREATEST_ERR_FAILURE;
+    }
+    *out_should_run = 1;
+    return GREATEST_ERR_SUCCESS;
+  }
   if (greatest_info.output_fmt != GREATEST_OUTPUT_CLASSIC) {
     rc = greatest_report_on_suite_pre(suite_name);
     if (rc != GREATEST_ERR_SUCCESS) {
@@ -612,6 +626,9 @@ NO_DISCARD greatest_err_t greatest_suite_pre(const char *suite_name,
 
 NO_DISCARD greatest_err_t greatest_suite_post(void) {
   greatest_err_t rc = GREATEST_ERR_SUCCESS;
+  if (GREATEST_GTEST_LIST() && GREATEST_LIST_ONLY()) {
+    return GREATEST_ERR_SUCCESS;
+  }
   GREATEST_SET_TIME(greatest_info.suite.post_suite);
   if (greatest_info.suite_teardown != NULL) {
     rc = greatest_info.suite_teardown(greatest_info.suite_teardown_udata);
@@ -634,9 +651,13 @@ NO_DISCARD greatest_err_t greatest_run_suite(greatest_suite_cb *suite_cb,
     return rc;
   }
   if (greatest_should_run) {
-    rc = suite_cb();
-    if (rc != GREATEST_ERR_SUCCESS) {
-      return rc;
+    unsigned int prev_in_suite = greatest_info.in_suite;
+    greatest_info.suite_err = GREATEST_ERR_SUCCESS;
+    greatest_info.in_suite = 1U;
+    suite_cb();
+    greatest_info.in_suite = prev_in_suite;
+    if (greatest_info.suite_err != GREATEST_ERR_SUCCESS) {
+      return greatest_info.suite_err;
     }
     return greatest_suite_post();
   }
@@ -708,16 +729,25 @@ NO_DISCARD greatest_err_t greatest_usage(const char *name) {
       "  --sonarqube [--sonarqube-file PATH] emit SonarQube XML\n"
       "  --subunit [--subunit-file PATH]     emit Subunit v1 stream\n"
       "  --dejagnu [--dejagnu-file PATH]     emit DejaGnu summary\n"
-      "  --teamcity, --github                emit TeamCity / GitHub CI logs\n"
+      "  --teamcity, --github                emit TeamCity / GitHub CI "
+      "logs\n"
       "  --json [--json-file PATH]           emit flat JSON\n"
       "  --ctrf [--ctrf-file PATH]           emit CTRF JSON\n"
       "  --gtest-json [--gtest-json-file P]  emit GoogleTest JSON\n"
       "  --sarif [--sarif-file PATH]         emit SARIF v2.1.0 JSON\n";
+  static const char usage_part5[] =
+      "This program contains tests written using Google Test compatible "
+      "flags:\n"
+      "  --gtest_list_tests, --gtest_filter=PAT, "
+      "--gtest_output=xml|json[:PATH]\n"
+      "  Env: GREATEST_OUTPUT, GREATEST_OUTPUT_FILE, GREATEST_COLOR, "
+      "NO_COLOR,\n"
+      "       GREATEST_FILTER, GREATEST_SEED, GREATEST_REPEAT\n";
   if (GREATEST_FPRINTF(GREATEST_STDOUT,
                        "Usage: %s [-hlfavexu] [-s SUITE] [-t TEST] "
-                       "[-x EXCLUDE] [-S SEED] [-R COUNT]\n%s%s%s%s",
+                       "[-x EXCLUDE] [-S SEED] [-R COUNT]\n%s%s%s%s%s",
                        name != NULL ? name : "test", usage_part1, usage_part2,
-                       usage_part3, usage_part4) < 0) {
+                       usage_part3, usage_part4, usage_part5) < 0) {
     return GREATEST_ERR_FAILURE;
   }
   return GREATEST_ERR_SUCCESS;
@@ -749,6 +779,457 @@ greatest_parse_ulong_arg(const char *str, unsigned long *out_val) {
     val = (val * 10UL) + digit;
   }
   *out_val = val;
+  return GREATEST_ERR_SUCCESS;
+}
+
+/**
+ * @brief Case-insensitive ASCII comparison against a lowercase table literal.
+ * @param str Input string (may contain uppercase ASCII).
+ * @param lower_lit Lowercase ASCII literal to match.
+ * @return 1 when equal ignoring ASCII case, 0 otherwise.
+ */
+NO_DISCARD static int greatest_ascii_eq_nocase(const char *str,
+                                               const char *lower_lit) {
+  size_t i = 0U;
+  for (i = 0U;; i++) {
+    unsigned char ca = (unsigned char)str[i];
+    unsigned char cb = (unsigned char)lower_lit[i];
+    if (ca >= (unsigned char)'A' && ca <= (unsigned char)'Z') {
+      ca = (unsigned char)(ca + ((unsigned char)'a' - (unsigned char)'A'));
+    }
+    if (ca != cb) {
+      return 0;
+    }
+    if (ca == 0U) {
+      return 1;
+    }
+  }
+}
+
+/**
+ * @brief Parse common boolean environment/CLI tokens.
+ * @param val Null-terminated token string.
+ * @return 1 for truthy, 0 for falsy, or -1 for auto/unrecognized.
+ */
+NO_DISCARD static int greatest_parse_bool_flag(const char *val) {
+  static const char *const yes_vals[5] = {"1", "yes", "true", "always", "on"};
+  static const char *const no_vals[5] = {"0", "no", "false", "never", "off"};
+  size_t i = 0U;
+  for (i = 0U; i < 5U; i++) {
+    if (greatest_ascii_eq_nocase(val, yes_vals[i])) {
+      return 1;
+    }
+  }
+  for (i = 0U; i < 5U; i++) {
+    if (greatest_ascii_eq_nocase(val, no_vals[i])) {
+      return 0;
+    }
+  }
+  return -1;
+}
+
+/**
+ * @brief Map a case-insensitive reporter name to greatest_output_fmt_t.
+ * @param name Format identifier string.
+ * @param out_fmt Output pointer receiving resolved format enum.
+ * @return 1 if recognized, 0 otherwise.
+ */
+NO_DISCARD static int greatest_parse_fmt_name(const char *name,
+                                              greatest_output_fmt_t *out_fmt) {
+  static const struct {
+    const char *name;
+    greatest_output_fmt_t fmt;
+  } fmt_names[17] = {{"classic", GREATEST_OUTPUT_CLASSIC},
+                     {"tap", GREATEST_OUTPUT_TAP},
+                     {"tap13", GREATEST_OUTPUT_TAP},
+                     {"tap14", GREATEST_OUTPUT_TAP14},
+                     {"junit", GREATEST_OUTPUT_JUNIT},
+                     {"xml", GREATEST_OUTPUT_JUNIT},
+                     {"sonarqube", GREATEST_OUTPUT_SONARQUBE},
+                     {"subunit", GREATEST_OUTPUT_SUBUNIT},
+                     {"dejagnu", GREATEST_OUTPUT_DEJAGNU},
+                     {"teamcity", GREATEST_OUTPUT_TEAMCITY},
+                     {"clion", GREATEST_OUTPUT_TEAMCITY},
+                     {"github", GREATEST_OUTPUT_GITHUB},
+                     {"json", GREATEST_OUTPUT_JSON},
+                     {"ctrf", GREATEST_OUTPUT_CTRF},
+                     {"gtest-json", GREATEST_OUTPUT_GTEST_JSON},
+                     {"gtest_json", GREATEST_OUTPUT_GTEST_JSON},
+                     {"sarif", GREATEST_OUTPUT_SARIF}};
+  size_t i = 0U;
+  for (i = 0U; i < 17U; i++) {
+    if (greatest_ascii_eq_nocase(name, fmt_names[i].name)) {
+      *out_fmt = fmt_names[i].fmt;
+      return 1;
+    }
+  }
+  return 0;
+}
+
+/**
+ * @brief Strip leading and trailing '*' wildcards from a mutable token.
+ * @param s Mutable null-terminated token buffer.
+ * @param out_trimmed Output pointer receiving trimmed substring start.
+ */
+static void greatest_trim_stars(char *s, const char **out_trimmed) {
+  size_t len = 0U;
+  while (*s == '*') {
+    s++;
+  }
+  len = strlen(s);
+  while (len > 0U && s[len - 1U] == '*') {
+    len--;
+    s[len] = '\0';
+  }
+  *out_trimmed = s;
+}
+
+NO_DISCARD greatest_err_t greatest_set_gtest_filter(const char *pattern) {
+  char *buf = greatest_info.filter_buf;
+  char *colon = NULL;
+  char *dot = NULL;
+  const char *s_part = NULL;
+  const char *t_part = NULL;
+  size_t len = 0U;
+  int has_wildcard = 0;
+  if (pattern == NULL) {
+    return GREATEST_ERR_NULL_ARG;
+  }
+  len = strlen(pattern);
+  if (len >= sizeof(greatest_info.filter_buf)) {
+    return GREATEST_ERR_BOUNDS;
+  }
+  GREATEST_RAW_MEMCPY(buf, sizeof(greatest_info.filter_buf), pattern, len + 1U);
+  greatest_info.suite_filter = NULL;
+  greatest_info.test_filter = NULL;
+  greatest_info.test_exclude = NULL;
+  greatest_info.exact_name_match = 0U;
+  colon = strchr(buf, ':');
+  if (colon != NULL) {
+    *colon = '\0';
+  }
+  if (buf[0] == '\0' || 0 == strcmp(buf, "*")) {
+    return GREATEST_ERR_SUCCESS;
+  }
+  if (buf[0] == '-') {
+    dot = strchr(&buf[1], '.');
+    greatest_trim_stars(dot != NULL ? (dot + 1) : &buf[1], &t_part);
+    if (t_part[0] != '\0') {
+      greatest_info.test_exclude = t_part;
+    }
+    return GREATEST_ERR_SUCCESS;
+  }
+  has_wildcard = (strchr(buf, '*') != NULL);
+  dot = strchr(buf, '.');
+  if (dot != NULL) {
+    *dot = '\0';
+    greatest_trim_stars(buf, &s_part);
+    greatest_trim_stars(dot + 1, &t_part);
+    if (s_part[0] != '\0' && 0 != strcmp(s_part, "default")) {
+      greatest_info.suite_filter = s_part;
+    }
+    if (t_part[0] != '\0') {
+      greatest_info.test_filter = t_part;
+    }
+  } else {
+    greatest_trim_stars(buf, &t_part);
+    if (t_part[0] != '\0') {
+      greatest_info.test_filter = t_part;
+    }
+  }
+  if (!has_wildcard) {
+    greatest_info.exact_name_match = 1U;
+  }
+  return GREATEST_ERR_SUCCESS;
+}
+
+/**
+ * @brief Open a GoogleTest --gtest_output / GTEST_OUTPUT xml[:path] or
+ * json[:path] report destination (using FAT16 8.3 safe default filenames).
+ * @param spec Format and optional ":path" specification string.
+ * @return GREATEST_ERR_SUCCESS on success, GREATEST_ERR_BOUNDS on bad spec, or
+ * GREATEST_ERR_IO on file open error.
+ */
+NO_DISCARD static greatest_err_t greatest_apply_gtest_output(const char *spec) {
+  greatest_output_fmt_t fmt = GREATEST_OUTPUT_JUNIT;
+  const char *default_path = "TEST_DTL.XML";
+  const char *rest = NULL;
+  if (0 == strncmp(spec, "xml", 3)) {
+    rest = &spec[3];
+  } else if (0 == strncmp(spec, "json", 4)) {
+    fmt = GREATEST_OUTPUT_GTEST_JSON;
+    default_path = "TEST_DTL.JSN";
+    rest = &spec[4];
+  } else {
+    return GREATEST_ERR_BOUNDS;
+  }
+  if (rest[0] == '\0' || (rest[0] == ':' && rest[1] == '\0')) {
+    return greatest_open_report_file(default_path, fmt);
+  }
+  if (rest[0] == ':') {
+    return greatest_open_report_file(&rest[1], fmt);
+  }
+  return GREATEST_ERR_BOUNDS;
+}
+
+/**
+ * @brief Read the first non-empty environment variable from a priority list.
+ * @param names Ordered array of environment variable names.
+ * @param count Number of entries in names.
+ * @param buf Destination stack buffer.
+ * @param buf_sz Capacity of buf in bytes.
+ */
+static void greatest_first_env(const char *const *names, size_t count,
+                               char *buf, size_t buf_sz) {
+  size_t i = 0U;
+  buf[0] = '\0';
+  for (i = 0U; i < count; i++) {
+    GREATEST_GETENV_BUF(names[i], buf, buf_sz);
+    if (buf[0] != '\0') {
+      return;
+    }
+  }
+}
+
+NO_DISCARD greatest_err_t greatest_apply_env(void) {
+  static const char *const tc_vars[2] = {"TEAMCITY_VERSION",
+                                         "TEAMCITY_PROCESS_FLOW_ID"};
+  static const char *const color_vars[3] = {"GREATEST_COLOR", "GTEST_COLOR",
+                                            "CLICOLOR_FORCE"};
+  static const char *const filter_vars[2] = {"GREATEST_FILTER", "GTEST_FILTER"};
+  static const char *const seed_vars[2] = {"GREATEST_SEED",
+                                           "GTEST_RANDOM_SEED"};
+  static const char *const repeat_vars[2] = {"GREATEST_REPEAT", "GTEST_REPEAT"};
+  char val[GREATEST_FILTER_BUF_SIZE];
+  char file_val[GREATEST_FILTER_BUF_SIZE];
+  unsigned long parsed_ul = 0UL;
+  int bool_v = -1;
+  greatest_err_t rc = GREATEST_ERR_SUCCESS;
+
+  GREATEST_GETENV_BUF("GREATEST_OUTPUT", val, sizeof(val));
+  GREATEST_GETENV_BUF("GREATEST_OUTPUT_FILE", file_val, sizeof(file_val));
+  if (val[0] != '\0') {
+    greatest_output_fmt_t fmt = GREATEST_OUTPUT_CLASSIC;
+    if (greatest_ascii_eq_nocase(val, "auto")) {
+      greatest_first_env(tc_vars, 2U, val, sizeof(val));
+      if (val[0] != '\0') {
+        fmt = GREATEST_OUTPUT_TEAMCITY;
+      } else {
+        GREATEST_GETENV_BUF("GITHUB_ACTIONS", val, sizeof(val));
+        if (greatest_parse_bool_flag(val) == 1) {
+          fmt = GREATEST_OUTPUT_GITHUB;
+        }
+      }
+    } else if (!greatest_parse_fmt_name(val, &fmt)) {
+      return GREATEST_ERR_BOUNDS;
+    }
+    if (file_val[0] != '\0' && fmt != GREATEST_OUTPUT_CLASSIC) {
+      rc = greatest_open_report_file(file_val, fmt);
+    } else {
+      rc = greatest_set_output_format(fmt);
+    }
+    if (rc != GREATEST_ERR_SUCCESS) {
+      return rc;
+    }
+  } else {
+    GREATEST_GETENV_BUF("GTEST_OUTPUT", val, sizeof(val));
+    if (val[0] != '\0') {
+      rc = greatest_apply_gtest_output(val);
+      if (rc != GREATEST_ERR_SUCCESS) {
+        return rc;
+      }
+    } else {
+      greatest_first_env(tc_vars, 2U, val, sizeof(val));
+      if (val[0] != '\0') {
+        rc = greatest_set_output_format(GREATEST_OUTPUT_TEAMCITY);
+      }
+    }
+  }
+
+  GREATEST_GETENV_BUF("NO_COLOR", val, sizeof(val));
+  if (val[0] != '\0') {
+    rc = greatest_set_color(0);
+  } else {
+    greatest_first_env(color_vars, 3U, val, sizeof(val));
+    bool_v = greatest_parse_bool_flag(val);
+    if (bool_v >= 0) {
+      rc = greatest_set_color(bool_v);
+    }
+  }
+
+  greatest_first_env(filter_vars, 2U, val, sizeof(val));
+  if (val[0] != '\0') {
+    rc = greatest_set_gtest_filter(val);
+  }
+
+  greatest_first_env(seed_vars, 2U, val, sizeof(val));
+  if (val[0] != '\0') {
+    if (greatest_parse_ulong_arg(val, &parsed_ul) != GREATEST_ERR_SUCCESS) {
+      return GREATEST_ERR_FAILURE;
+    }
+    rc = greatest_set_seed(parsed_ul);
+  }
+
+  greatest_first_env(repeat_vars, 2U, val, sizeof(val));
+  if (val[0] != '\0') {
+    if (greatest_parse_ulong_arg(val, &parsed_ul) != GREATEST_ERR_SUCCESS ||
+        parsed_ul == 0UL || parsed_ul > 65535UL) {
+      return GREATEST_ERR_BOUNDS;
+    }
+    rc = greatest_set_repeat((unsigned int)parsed_ul);
+  }
+
+  GREATEST_GETENV_BUF("GREATEST_UPDATE_SNAPSHOTS", val, sizeof(val));
+  if (greatest_parse_bool_flag(val) == 1) {
+    rc = greatest_set_update_snapshots(1);
+  }
+
+  GREATEST_GETENV_BUF("GREATEST_CTEST_DART", val, sizeof(val));
+  if (greatest_parse_bool_flag(val) == 1) {
+    rc = greatest_set_ctest_dart(1);
+  } else {
+    GREATEST_GETENV_BUF("DART_TEST_FROM_DART", val, sizeof(val));
+    if (val[0] != '\0') {
+      rc = greatest_set_ctest_dart(1);
+    }
+  }
+  return rc;
+}
+
+/**
+ * @brief Match a "--key=val" or "--key val" option in argv.
+ * @param argc Argument count.
+ * @param argv Argument vector.
+ * @param io_idx In/out current argument index.
+ * @param key Option prefix (without '=').
+ * @param out_val Output pointer receiving value string (or NULL if missing).
+ * @param out_hit Output flag set to 1 when key matched, 0 otherwise.
+ */
+static void greatest_match_kv_opt(int argc, char **argv, int *io_idx,
+                                  const char *key, const char **out_val,
+                                  int *out_hit) {
+  const char *arg = argv[*io_idx];
+  size_t klen = strlen(key);
+  *out_val = NULL;
+  *out_hit = 0;
+  if (0 == strncmp(arg, key, klen)) {
+    if (arg[klen] == '=') {
+      *out_hit = 1;
+      *out_val = &arg[klen + 1U];
+    } else if (arg[klen] == '\0') {
+      *out_hit = 1;
+      if (argc > (*io_idx) + 1) {
+        (*io_idx)++;
+        *out_val = argv[*io_idx];
+      }
+    }
+  }
+}
+
+/**
+ * @brief Parse GoogleTest IDE adapter CLI options (--gtest_*).
+ * @param argc Argument count.
+ * @param argv Argument vector.
+ * @param io_idx In/out current argument index.
+ * @param out_matched Output flag set to 1 if option was handled, 0 if unknown.
+ * @return GREATEST_ERR_SUCCESS on success, or percolated I/O/output error.
+ */
+NO_DISCARD static greatest_err_t
+greatest_parse_gtest_opt(int argc, char **argv, int *io_idx, int *out_matched) {
+  static const char *const noop_prefixes[5] = {
+      "--gtest_also_run_disabled_tests", "--gtest_shuffle",
+      "--gtest_print_time", "--gtest_catch_exceptions", "--gtest_brief"};
+  const char *arg = argv[*io_idx];
+  const char *opt_val = NULL;
+  unsigned long parsed_ul = 0UL;
+  size_t k = 0U;
+  int hit = 0;
+  int bool_v = -1;
+  greatest_err_t rc = GREATEST_ERR_SUCCESS;
+  *out_matched = 1;
+  if (0 == strcmp("--gtest_list_tests", arg)) {
+    greatest_info.flags =
+        (unsigned char)(greatest_info.flags | GREATEST_FLAG_GTEST_LIST);
+    return greatest_list_only();
+  }
+  if (0 == strcmp("--gtest_break_on_failure", arg)) {
+    return greatest_abort_on_fail();
+  }
+  for (k = 0U; k < 5U; k++) {
+    if (0 == strncmp(arg, noop_prefixes[k], strlen(noop_prefixes[k]))) {
+      return GREATEST_ERR_SUCCESS;
+    }
+  }
+  greatest_match_kv_opt(argc, argv, io_idx, "--gtest_filter", &opt_val, &hit);
+  if (hit) {
+    if (opt_val == NULL ||
+        greatest_set_gtest_filter(opt_val) != GREATEST_ERR_SUCCESS) {
+      rc = greatest_usage(argv[0]);
+      if (rc != GREATEST_ERR_SUCCESS) {
+        return rc;
+      }
+      GREATEST_EXIT(EXIT_FAILURE);
+    }
+    return GREATEST_ERR_SUCCESS;
+  }
+  greatest_match_kv_opt(argc, argv, io_idx, "--gtest_output", &opt_val, &hit);
+  if (hit) {
+    if (opt_val == NULL) {
+      rc = greatest_usage(argv[0]);
+      if (rc != GREATEST_ERR_SUCCESS) {
+        return rc;
+      }
+      GREATEST_EXIT(EXIT_FAILURE);
+    }
+    rc = greatest_apply_gtest_output(opt_val);
+    if (rc == GREATEST_ERR_BOUNDS) {
+      rc = greatest_usage(argv[0]);
+      if (rc != GREATEST_ERR_SUCCESS) {
+        return rc;
+      }
+      GREATEST_EXIT(EXIT_FAILURE);
+    }
+    return rc;
+  }
+  greatest_match_kv_opt(argc, argv, io_idx, "--gtest_color", &opt_val, &hit);
+  if (hit) {
+    if (opt_val == NULL) {
+      rc = greatest_usage(argv[0]);
+      if (rc != GREATEST_ERR_SUCCESS) {
+        return rc;
+      }
+      GREATEST_EXIT(EXIT_FAILURE);
+    }
+    bool_v = greatest_parse_bool_flag(opt_val);
+    return bool_v >= 0 ? greatest_set_color(bool_v) : GREATEST_ERR_SUCCESS;
+  }
+  greatest_match_kv_opt(argc, argv, io_idx, "--gtest_repeat", &opt_val, &hit);
+  if (hit) {
+    if (opt_val == NULL ||
+        greatest_parse_ulong_arg(opt_val, &parsed_ul) != GREATEST_ERR_SUCCESS ||
+        parsed_ul == 0UL || parsed_ul > 65535UL) {
+      rc = greatest_usage(argv[0]);
+      if (rc != GREATEST_ERR_SUCCESS) {
+        return rc;
+      }
+      GREATEST_EXIT(EXIT_FAILURE);
+    }
+    return greatest_set_repeat((unsigned int)parsed_ul);
+  }
+  greatest_match_kv_opt(argc, argv, io_idx, "--gtest_random_seed", &opt_val,
+                        &hit);
+  if (hit) {
+    if (opt_val == NULL ||
+        greatest_parse_ulong_arg(opt_val, &parsed_ul) != GREATEST_ERR_SUCCESS) {
+      rc = greatest_usage(argv[0]);
+      if (rc != GREATEST_ERR_SUCCESS) {
+        return rc;
+      }
+      GREATEST_EXIT(EXIT_FAILURE);
+    }
+    return greatest_set_seed(parsed_ul);
+  }
+  *out_matched = 0;
   return GREATEST_ERR_SUCCESS;
 }
 
@@ -883,6 +1364,11 @@ NO_DISCARD greatest_err_t greatest_parse_options(int argc, char **argv) {
           break;
         } else if (0 == strcmp("--", argv[i])) {
           return GREATEST_ERR_SUCCESS;
+        } else if (0 == strncmp("--gtest_", argv[i], 8)) {
+          rc = greatest_parse_gtest_opt(argc, argv, &i, &matched_fmt_opt);
+          if (matched_fmt_opt) {
+            break;
+          }
         }
         for (opt_idx = 0U; opt_idx < 21U; opt_idx++) {
           if (0 == strcmp(fmt_opts[opt_idx].opt, argv[i])) {
@@ -995,7 +1481,7 @@ NO_DISCARD greatest_err_t greatest_set_verbosity(unsigned int verbosity) {
 }
 
 NO_DISCARD greatest_err_t greatest_set_flag(greatest_flag_t flag) {
-  if (((unsigned int)flag == 0U) || (((unsigned int)flag & ~0x3FU) != 0U)) {
+  if (((unsigned int)flag == 0U) || (((unsigned int)flag & ~0x7FU) != 0U)) {
     return GREATEST_ERR_FAILURE;
   }
   greatest_info.flags =
@@ -1189,6 +1675,11 @@ NO_DISCARD greatest_err_t greatest_defer_push(greatest_defer_cb *cb,
   return GREATEST_ERR_SUCCESS;
 }
 
+NO_DISCARD greatest_err_t greatest_defer_free_cb(void *ptr) {
+  GREATEST_FREE(ptr);
+  return GREATEST_ERR_SUCCESS;
+}
+
 NO_DISCARD greatest_err_t greatest_defer_drain(void) {
   greatest_err_t first_err = GREATEST_ERR_SUCCESS;
   greatest_err_t cb_rc = GREATEST_ERR_SUCCESS;
@@ -1216,7 +1707,7 @@ NO_DISCARD greatest_err_t greatest_record_expect_fail(const char *file,
   greatest_info.msg = msg;
   greatest_info.current_test_failures++;
   if (GREATEST_FPRINTF(GREATEST_STDOUT,
-                       "\nEXPECT FAIL %s: %s (%s:" GREATEST_UINT_FMT ")\n",
+                       "\nEXPECT FAIL %s: %s (" GREATEST_FILE_LINE_FMT ")\n",
                        greatest_info.name_buf, msg != NULL ? msg : "",
                        file != NULL ? file : "?", line) < 0) {
     return GREATEST_ERR_FAILURE;
@@ -1272,7 +1763,7 @@ NO_DISCARD greatest_err_t greatest_trace_print(void) {
   for (i = 0U; i < greatest_info.trace_depth; i++) {
     const greatest_trace_frame_t *fr = &greatest_info.trace_frames[i];
     if (GREATEST_FPRINTF(GREATEST_STDOUT,
-                         "\n  trace: %s (%s:" GREATEST_UINT_FMT ")",
+                         "\n  trace: %s (" GREATEST_FILE_LINE_FMT ")",
                          fr->label != NULL ? fr->label : "?",
                          fr->file != NULL ? fr->file : "?", fr->line) < 0) {
       return GREATEST_ERR_FAILURE;

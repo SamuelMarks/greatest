@@ -47,12 +47,15 @@ TEST ignored_notime_test(void) { PASS(); }
 TEST test_notime_compact_assertions(void) {
   const char *s = "abc";
   volatile double zero_d = 0.0;
-  double nan_v = zero_d / zero_d;
+  double zero_num = 0.0;
+  double nan_v = 0.0;
   int x_obj = 1;
   greatest_rect_t rect_a;
   greatest_spy_t spy_a;
   const char *spy_exp[1];
   greatest_err_t rc = GREATEST_ERR_SUCCESS;
+  zero_num = zero_d;
+  nan_v = zero_num / zero_d;
   ASSERT(1);
   ASSERT_FALSE(0);
   ASSERT_EQ(7, 7);
@@ -144,14 +147,10 @@ TEST test_notime_compact_assertions(void) {
   PASS();
 }
 
-/**
- * @brief Suite exercising no-time runner reporting.
- * @return GREATEST_ERR_SUCCESS.
- */
+/** @brief Suite exercising no-time runner reporting. */
 SUITE(notime_suite) {
   IGNORE_TEST(ignored_notime_test);
   RUN_TEST(test_notime_compact_assertions);
-  return GREATEST_ERR_SUCCESS;
 }
 
 /** @brief Instantiate single-header runner definitions with

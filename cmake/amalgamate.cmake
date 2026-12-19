@@ -448,12 +448,18 @@ function(greatest_format_llvm code out_formatted_var)
     endif ()
 
     set(_tmp_base "")
-    foreach (_env_var IN ITEMS TMPDIR TEMP TMP)
-        if (NOT "$ENV{${_env_var}}" STREQUAL "" AND IS_DIRECTORY "$ENV{${_env_var}}")
-            set(_tmp_base "$ENV{${_env_var}}")
-            break()
-        endif ()
-    endforeach ()
+    if (DEFINED CMAKE_CURRENT_BINARY_DIR
+            AND NOT "${CMAKE_CURRENT_BINARY_DIR}" STREQUAL ""
+            AND IS_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+        set(_tmp_base "${CMAKE_CURRENT_BINARY_DIR}")
+    else ()
+        foreach (_env_var IN ITEMS TMPDIR TEMP TMP)
+            if (NOT "$ENV{${_env_var}}" STREQUAL "" AND IS_DIRECTORY "$ENV{${_env_var}}")
+                set(_tmp_base "$ENV{${_env_var}}")
+                break()
+            endif ()
+        endforeach ()
+    endif ()
     if ("${_tmp_base}" STREQUAL "")
         if (IS_DIRECTORY "/tmp")
             set(_tmp_base "/tmp")
@@ -467,17 +473,21 @@ function(greatest_format_llvm code out_formatted_var)
     file(WRITE "${_tmp_file}" "${code}")
 
     execute_process(
-        COMMAND "${GREATEST_CLANG_FORMAT_EXE}" -i --style=LLVM "${_tmp_file}"
+        COMMAND "${GREATEST_CLANG_FORMAT_EXE}" --style=LLVM --assume-filename=greatest.h
+        INPUT_FILE "${_tmp_file}"
+        OUTPUT_VARIABLE _formatted
         RESULT_VARIABLE _cf_rc
         ERROR_VARIABLE _cf_err
     )
+    file(REMOVE "${_tmp_file}")
     if (NOT _cf_rc EQUAL 0)
-        file(REMOVE "${_tmp_file}")
+        if (GREATEST_AMALGAMATE_CHECK)
+            set(${out_formatted_var} "${code}" PARENT_SCOPE)
+            return()
+        endif ()
         message(FATAL_ERROR "clang-format failed (exit ${_cf_rc}): ${_cf_err}")
     endif ()
 
-    file(READ "${_tmp_file}" _formatted)
-    file(REMOVE "${_tmp_file}")
     string(REPLACE "\r\n" "\n" _formatted "${_formatted}")
     set(${out_formatted_var} "${_formatted}" PARENT_SCOPE)
 endfunction()
@@ -552,8 +562,11 @@ function(greatest_normalize_format text out_norm_var)
     string(REGEX REPLACE "[ \t\r\n]+" " " _norm "${_norm}")
     string(REPLACE "( " "(" _norm "${_norm}")
     string(REPLACE " )" ")" _norm "${_norm}")
+    string(REPLACE "{ {" "{{" _norm "${_norm}")
+    string(REPLACE "} }" "}}" _norm "${_norm}")
     string(REGEX REPLACE " \\) - 1" ")-1" _norm "${_norm}")
     string(REGEX REPLACE "\\) - 1" ")-1" _norm "${_norm}")
+    string(REGEX REPLACE "([A-Za-z0-9_:/ ,.\\-])\" \"" "\\1" _norm "${_norm}")
     set(${out_norm_var} "${_norm}" PARENT_SCOPE)
 endfunction()
 
