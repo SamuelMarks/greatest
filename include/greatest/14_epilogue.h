@@ -12,8 +12,8 @@ extern "C" {
 #endif /* __cplusplus */
 
 /* GREATEST_AMALGAMATE_BEGIN */
-#if defined(_MSC_VER) && _MSC_VER >= 1400 && defined(_DEBUG) && !defined(_DLL)
-/** @brief Disable modal CRT assertion/error dialogs in debug static CRT builds.
+#if defined(_MSC_VER) && _MSC_VER >= 1400 && defined(_DEBUG)
+/** @brief Disable modal CRT assertion/error dialogs in debug MSVC CRT builds.
  */
 #define GREATEST_DISABLE_CRT_DIALOGS()                                         \
   do {                                                                         \
@@ -22,7 +22,7 @@ extern "C" {
     _CrtSetReportMode(_CRT_WARN, 0);                                           \
   } while (GREATEST_WHILE_0)
 #else
-/** @brief No-op CRT dialog macro when not using debug static MSVC CRT. */
+/** @brief No-op CRT dialog macro when not using debug MSVC CRT. */
 #define GREATEST_DISABLE_CRT_DIALOGS()                                         \
   do {                                                                         \
   } while (GREATEST_WHILE_0)
@@ -31,7 +31,7 @@ extern "C" {
 /** @brief Handle command-line arguments, etc. */
 #define GREATEST_MAIN_BEGIN()                                                  \
   do {                                                                         \
-    greatest_err_t greatest_opt_rc;                                            \
+    greatest_err_t greatest_opt_rc = GREATEST_ERR_SUCCESS;                     \
     GREATEST_DISABLE_CRT_DIALOGS();                                            \
     GREATEST_INIT();                                                           \
     greatest_opt_rc = greatest_apply_env();                                    \

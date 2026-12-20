@@ -561,6 +561,10 @@ NO_DISCARD greatest_err_t greatest_open_report_file(const char *path,
   return GREATEST_ERR_SUCCESS;
 }
 
+NO_DISCARD greatest_err_t greatest_close_report_file(void) {
+  return greatest_set_report_stream(NULL);
+}
+
 NO_DISCARD greatest_err_t greatest_set_color(int enable) {
   if (enable != 0) {
     greatest_info.flags = (unsigned char)(greatest_info.flags |

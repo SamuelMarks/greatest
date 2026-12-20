@@ -71,7 +71,10 @@ static greatest_err_t always_unequal_cb(const void *expd, const void *got,
   if (out_equal == NULL || expd == NULL || got == NULL) {
     return GREATEST_ERR_NULL_ARG;
   }
-  *out_equal = (udata != NULL) ? 0 : 0;
+  if (udata != NULL) {
+    greatest_info.cb_udata_last = udata;
+  }
+  *out_equal = 0;
   return GREATEST_ERR_SUCCESS;
 }
 

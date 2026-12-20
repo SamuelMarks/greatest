@@ -181,10 +181,23 @@ if (PROJECT_IS_TOP_LEVEL)
             string(TOUPPER "${GREATEST_CRT_LINKAGE}" _crt)
             set(_msvc_rt "")
             set(_rt_flag_base "")
-            if (_crt MATCHES "^(STATIC|[/-]?MTD?)$" OR GREATEST_USE_STATIC_CRT)
+            set(_rt_flag_exact "")
+            if (_crt STREQUAL "MULTITHREADED" OR _crt MATCHES "^[/-]MT$")
+                set(_msvc_rt "MultiThreaded")
+                set(_rt_flag_exact "-MT")
+            elseif (_crt STREQUAL "MULTITHREADEDDEBUG" OR _crt MATCHES "^[/-]?MTD$")
+                set(_msvc_rt "MultiThreadedDebug")
+                set(_rt_flag_exact "-MTd")
+            elseif (_crt MATCHES "^(STATIC|MT)$" OR GREATEST_USE_STATIC_CRT)
                 set(_msvc_rt "MultiThreaded$<$<CONFIG:Debug>:Debug>")
                 set(_rt_flag_base "-MT")
-            elseif (_crt MATCHES "^(SHARED|DYNAMIC|[/-]?MDD?)$")
+            elseif (_crt STREQUAL "MULTITHREADEDDLL" OR _crt MATCHES "^[/-]MD$")
+                set(_msvc_rt "MultiThreadedDLL")
+                set(_rt_flag_exact "-MD")
+            elseif (_crt STREQUAL "MULTITHREADEDDEBUGDLL" OR _crt MATCHES "^[/-]?MDD$")
+                set(_msvc_rt "MultiThreadedDebugDLL")
+                set(_rt_flag_exact "-MDd")
+            elseif (_crt MATCHES "^(SHARED|DYNAMIC|MD)$")
                 set(_msvc_rt "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
                 set(_rt_flag_base "-MD")
             elseif (NOT DEFINED CMAKE_MSVC_RUNTIME_LIBRARY OR CMAKE_MSVC_RUNTIME_LIBRARY STREQUAL "")
@@ -201,6 +214,8 @@ if (PROJECT_IS_TOP_LEVEL)
                 if (_cmp0091 STREQUAL "NEW")
                     set_property(TARGET "${PROJECT_NAME}_compiler_flags"
                             PROPERTY INTERFACE_GREATEST_MSVC_RT "${_msvc_rt}")
+                elseif (_rt_flag_exact)
+                    target_compile_options("${PROJECT_NAME}_compiler_flags" INTERFACE "${_rt_flag_exact}")
                 else ()
                     target_compile_options("${PROJECT_NAME}_compiler_flags" INTERFACE
                             "$<$<CONFIG:Debug>:${_rt_flag_base}d>"
@@ -258,7 +273,11 @@ if (PROJECT_IS_TOP_LEVEL)
                     "$<$<COMPILE_LANGUAGE:C>:-Wstrict-prototypes;-Wold-style-definition;-Wmissing-prototypes;-Wmissing-declarations;-Wdeclaration-after-statement>"
             )
             if (CMAKE_C_COMPILER_ID MATCHES "Clang")
-                target_compile_options("${PROJECT_NAME}_compiler_flags" INTERFACE -Wshorten-64-to-32)
+                target_compile_options("${PROJECT_NAME}_compiler_flags" INTERFACE
+                        -Wshorten-64-to-32
+                        -Wdocumentation
+                        "$<$<COMPILE_LANGUAGE:C>:-Wc99-extensions;-Wc11-extensions>"
+                )
             endif ()
 
             if (GREATEST_COVERAGE OR CODE_COVERAGE OR CMAKE_C_FLAGS MATCHES "--coverage|-ftest-coverage")

@@ -71,7 +71,7 @@ extern "C" {
  * function with the same interface.
  */
 #ifndef GREATEST_FPRINTF
-#if defined(_MSC_VER)
+#if defined(_MSC_VER) && _MSC_VER >= 1400
 /** @brief Safe CRT formatted stream output function on MSVC. */
 #define GREATEST_FPRINTF fprintf_s
 #else
@@ -85,7 +85,7 @@ extern "C" {
  * function with the same interface.
  */
 #ifndef GREATEST_PRINTF
-#if defined(_MSC_VER)
+#if defined(_MSC_VER) && _MSC_VER >= 1400
 /** @brief Safe CRT formatted console output function on MSVC. */
 #define GREATEST_PRINTF printf_s
 #else
@@ -146,7 +146,7 @@ extern "C" {
 #endif
 
 #ifndef GREATEST_FOPEN_READ
-#if defined(_MSC_VER)
+#if defined(_MSC_VER) && _MSC_VER >= 1400
 /**
  * @brief Open binary read stream via Safe CRT fopen_s on MSVC.
  * @param OUT_FP Pointer to FILE * destination variable.
@@ -169,7 +169,7 @@ extern "C" {
 #endif
 
 #ifndef GREATEST_FOPEN_WRITE
-#if defined(_MSC_VER)
+#if defined(_MSC_VER) && _MSC_VER >= 1400
 /**
  * @brief Open binary write stream via Safe CRT fopen_s on MSVC.
  * @param OUT_FP Pointer to FILE * destination variable.
@@ -293,7 +293,7 @@ extern "C" {
 #endif
 #endif
 
-#if defined(_MSC_VER)
+#if defined(_MSC_VER) && _MSC_VER >= 1400
 /**
  * @brief Internal Safe CRT memory copy step used by greatest_memcpy().
  * @param DEST Validated destination buffer pointer.
@@ -374,19 +374,6 @@ typedef unsigned __int64 greatest_u64_t;
 #define GREATEST_PTR_FMT "%p"
 /** @brief Printf argument cast type matching GREATEST_SIZE_FMT on MSVC. */
 typedef size_t greatest_size_fmt_t;
-/**
- * @brief Format an unsigned int into a stack buffer using Safe CRT on MSVC.
- * @param BUF Destination char array.
- * @param BUF_SZ Capacity of BUF in bytes.
- * @param VAL Unsigned int value to format.
- */
-#define GREATEST_FMT_UINT_BUF(BUF, BUF_SZ, VAL)                                \
-  do {                                                                         \
-    if (sprintf_s((BUF), (BUF_SZ), GREATEST_UINT_FMT, (unsigned int)(VAL)) <   \
-        0) {                                                                   \
-      (BUF)[0] = '\0';                                                         \
-    }                                                                          \
-  } while (GREATEST_WHILE_0)
 #else
 /** @brief Format specifier for signed int. */
 #define GREATEST_INT_FMT "%d"
@@ -411,10 +398,18 @@ typedef unsigned long greatest_u64_t;
 GREATEST_GNUC_EXT typedef long long greatest_i64_t;
 /** @brief Widest portable unsigned 64-bit integer type. */
 GREATEST_GNUC_EXT typedef unsigned long long greatest_u64_t;
+#if defined(__MINGW32__) && !defined(_UCRT) &&                                 \
+    (!defined(__USE_MINGW_ANSI_STDIO) || (__USE_MINGW_ANSI_STDIO + 0) == 0)
+/** @brief Format specifier for signed 64-bit integer on MSVCRT MinGW. */
+#define GREATEST_INT64_FMT "%I64d"
+/** @brief Format specifier for unsigned 64-bit integer on MSVCRT MinGW. */
+#define GREATEST_UINT64_FMT "%I64u"
+#else
 /** @brief Format specifier for signed 64-bit integer. */
 #define GREATEST_INT64_FMT "%lld"
 /** @brief Format specifier for unsigned 64-bit integer. */
 #define GREATEST_UINT64_FMT "%llu"
+#endif
 #else
 /** @brief Widest ISO C89 signed integer type. */
 typedef long greatest_i64_t;
@@ -438,6 +433,23 @@ typedef unsigned long greatest_size_fmt_t;
 #endif
 /** @brief Format specifier for void pointers. */
 #define GREATEST_PTR_FMT "%p"
+#endif
+
+#if defined(_MSC_VER) && _MSC_VER >= 1400
+/**
+ * @brief Format an unsigned int into a stack buffer using Safe CRT on MSVC.
+ * @param BUF Destination char array.
+ * @param BUF_SZ Capacity of BUF in bytes.
+ * @param VAL Unsigned int value to format.
+ */
+#define GREATEST_FMT_UINT_BUF(BUF, BUF_SZ, VAL)                                \
+  do {                                                                         \
+    if (sprintf_s((BUF), (BUF_SZ), GREATEST_UINT_FMT, (unsigned int)(VAL)) <   \
+        0) {                                                                   \
+      (BUF)[0] = '\0';                                                         \
+    }                                                                          \
+  } while (GREATEST_WHILE_0)
+#else
 /**
  * @brief Format an unsigned int into a stack buffer in pure C89 without
  * deprecated sprintf.
@@ -550,6 +562,28 @@ typedef unsigned long greatest_size_fmt_t;
     *(LOCK_PTR) = (VAL);                                                       \
   } while (GREATEST_WHILE_0)
 #elif defined(_MSC_VER) && _MSC_VER >= 1400
+#if defined(_M_X64)
+/**
+ * @brief Forward-declared MSVC _InterlockedExchange intrinsic on x64 without
+ * windows.h or intrin.h.
+ * @param target Pointer to volatile long lock word.
+ * @param value New lock value.
+ * @return Previous lock value.
+ */
+long _InterlockedExchange(long volatile *target, long value);
+#else
+/**
+ * @brief Forward-declared MSVC _InterlockedExchange intrinsic without windows.h
+ * or intrin.h.
+ * @param target Pointer to volatile long lock word.
+ * @param value New lock value.
+ * @return Previous lock value.
+ */
+long __cdecl _InterlockedExchange(long volatile *target, long value);
+#endif
+#if !defined(_M_CEE_PURE) && !defined(_M_CEE)
+#pragma intrinsic(_InterlockedExchange)
+#endif
 /**
  * @brief Atomic lock exchange via MSVC _InterlockedExchange (zero windows.h).
  * @param LOCK_PTR Pointer to volatile long lock variable.
@@ -611,20 +645,24 @@ typedef unsigned long greatest_size_fmt_t;
                          greatest_qpc_f.QuadPart));                            \
   } while (GREATEST_WHILE_0)
 #else
+/** @brief Forward-declared Win32 LARGE_INTEGER union tag without windows.h. */
+union _LARGE_INTEGER;
 /** @brief Win32 DLL import calling convention prefix without windows.h. */
 #define GREATEST_WIN32_DLLIMPORT __declspec(dllimport) int __stdcall
 /**
- * @brief Forward-declared Win32 QueryPerformanceCounter without windows.h.
- * @param p Output 64-bit tick counter.
+ * @brief Forward-declared Win32 QueryPerformanceCounter without windows.h
+ * (signature-compatible if winsock2.h or windows.h is included later).
+ * @param p Output 64-bit tick counter union pointer.
  * @return Non-zero on success.
  */
-GREATEST_WIN32_DLLIMPORT QueryPerformanceCounter(greatest_i64_t *p);
+GREATEST_WIN32_DLLIMPORT QueryPerformanceCounter(union _LARGE_INTEGER *p);
 /**
- * @brief Forward-declared Win32 QueryPerformanceFrequency without windows.h.
- * @param p Output 64-bit ticks per second.
+ * @brief Forward-declared Win32 QueryPerformanceFrequency without windows.h
+ * (signature-compatible if winsock2.h or windows.h is included later).
+ * @param p Output 64-bit ticks-per-second union pointer.
  * @return Non-zero on success.
  */
-GREATEST_WIN32_DLLIMPORT QueryPerformanceFrequency(greatest_i64_t *p);
+GREATEST_WIN32_DLLIMPORT QueryPerformanceFrequency(union _LARGE_INTEGER *p);
 /**
  * @brief Win32 QueryPerformanceCounter wall-clock query without windows.h.
  * @param OUT_MS Pointer to unsigned long output milliseconds.
@@ -633,9 +671,11 @@ GREATEST_WIN32_DLLIMPORT QueryPerformanceFrequency(greatest_i64_t *p);
   do {                                                                         \
     greatest_i64_t greatest_qpc_c = (greatest_i64_t)0;                         \
     greatest_i64_t greatest_qpc_f = (greatest_i64_t)0;                         \
-    if (!QueryPerformanceFrequency(&greatest_qpc_f) ||                         \
+    if (!QueryPerformanceFrequency(                                            \
+            (union _LARGE_INTEGER *)(void *)&greatest_qpc_f) ||                \
         greatest_qpc_f <= (greatest_i64_t)0 ||                                 \
-        !QueryPerformanceCounter(&greatest_qpc_c)) {                           \
+        !QueryPerformanceCounter(                                              \
+            (union _LARGE_INTEGER *)(void *)&greatest_qpc_c)) {                \
       return GREATEST_ERR_IO;                                                  \
     }                                                                          \
     *(OUT_MS) = (unsigned long)(((greatest_qpc_c / greatest_qpc_f) *           \

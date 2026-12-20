@@ -193,7 +193,8 @@ typedef enum greatest_flag_t {
   GREATEST_FLAG_UPDATE_SNAPSHOTS = 0x08,
   /** @brief Emit ANSI color escapes in console output. */
   GREATEST_FLAG_COLOR = 0x10,
-  /** @brief Emit CTest/CDash <DartMeasurement> summary tags in classic mode. */
+  /** @brief Emit CTest/CDash `<DartMeasurement>` summary tags in classic mode.
+   */
   GREATEST_FLAG_CTEST_DART = 0x20,
   /** @brief Format list-only output in GoogleTest Suite./test syntax. */
   GREATEST_FLAG_GTEST_LIST = 0x40
@@ -550,9 +551,9 @@ typedef struct greatest_run_info {
   unsigned char owns_report_out;
   /** @brief Non-zero once structured report header has been emitted. */
   unsigned char report_header_emitted;
-  /** @brief Non-zero while a structured JUnit <testsuite> element is open. */
+  /** @brief Non-zero while a structured JUnit `<testsuite>` element is open. */
   unsigned char report_suite_open;
-  /** @brief Non-zero when -S <seed> CLI override was supplied. */
+  /** @brief Non-zero when `-S <seed>` CLI override was supplied. */
   unsigned char has_cli_seed;
   /** @brief Stream destination for structured TAP/JUnit/JSON reports. */
   FILE *report_out;
@@ -563,9 +564,9 @@ typedef struct greatest_run_info {
   /** @brief Count of structured suites emitted (for GTest JSON comma
    * separation). */
   unsigned int report_suite_count;
-  /** @brief Requested test repeat iteration count (-R <count>, default 1). */
+  /** @brief Requested test repeat iteration count (`-R <count>`, default 1). */
   unsigned int repeat_count;
-  /** @brief CLI shuffle seed value supplied via -S <seed>. */
+  /** @brief CLI shuffle seed value supplied via `-S <seed>`. */
   unsigned long cli_seed;
   /** @brief Percolated error code captured during an active void SUITE body. */
   greatest_err_t suite_err;

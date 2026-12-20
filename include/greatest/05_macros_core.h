@@ -732,21 +732,22 @@ extern "C" {
   GREATEST_TRY(greatest_mock_stream_write((S), (SRC), (LEN), (OUT_WROTE)))
 
 /**
- * @brief Emit a CTest/CDash integer <DartMeasurement> tag inside a TEST.
+ * @brief Emit a CTest/CDash integer `<DartMeasurement>` tag inside a TEST.
  * @param NAME Measurement tag name.
  * @param VAL Signed long integer measurement value.
  */
 #define GREATEST_EMIT_DART_INT(NAME, VAL)                                      \
   GREATEST_TRY(greatest_emit_dart_int((NAME), (VAL)))
 /**
- * @brief Emit a CTest/CDash floating-point <DartMeasurement> tag inside a TEST.
+ * @brief Emit a CTest/CDash floating-point `<DartMeasurement>` tag inside a
+ * TEST.
  * @param NAME Measurement tag name.
  * @param VAL Floating-point measurement value.
  */
 #define GREATEST_EMIT_DART_FLOAT(NAME, VAL)                                    \
   GREATEST_TRY(greatest_emit_dart_float((NAME), (VAL)))
 /**
- * @brief Emit a CTest/CDash text <DartMeasurement> tag inside a TEST.
+ * @brief Emit a CTest/CDash text `<DartMeasurement>` tag inside a TEST.
  * @param NAME Measurement tag name.
  * @param VAL Null-terminated measurement text value.
  */

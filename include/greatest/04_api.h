@@ -570,7 +570,7 @@ NO_DISCARD greatest_err_t greatest_trace_print(void);
 NO_DISCARD greatest_err_t greatest_set_update_snapshots(int enable);
 
 /**
- * @brief Pure IEEE-754 byte-level NaN predicate (zero <math.h> dependency and
+ * @brief Pure IEEE-754 byte-level NaN predicate (zero `<math.h>` dependency and
  * immune to x87 FCOM parity folding or fast-math flags).
  * @param val Floating-point value to inspect.
  * @return 1 if val is an IEEE-754 quiet or signaling NaN, 0 otherwise.
@@ -578,7 +578,7 @@ NO_DISCARD greatest_err_t greatest_set_update_snapshots(int enable);
 NO_DISCARD int greatest_math_is_nan(GREATEST_FLOAT val);
 
 /**
- * @brief Pure IEEE-754 byte-level finiteness predicate (zero <math.h>
+ * @brief Pure IEEE-754 byte-level finiteness predicate (zero `<math.h>`
  * dependency).
  * @param val Floating-point value to inspect.
  * @return 1 if val is finite (neither NaN nor +/-Infinity), 0 otherwise.
@@ -780,7 +780,8 @@ NO_DISCARD greatest_err_t greatest_vclock_now_ms(const greatest_vclock_t *clk,
  * @brief Compare two virtual clock timestamps (-1, 0, or +1).
  * @param a First virtual clock timestamp.
  * @param b Second virtual clock timestamp.
- * @param out_cmp Output pointer receiving -1 if a<b, 0 if a==b, +1 if a>b.
+ * @param out_cmp Output pointer receiving -1 if a < b, 0 if a == b, +1 if
+ * a > b.
  * @return GREATEST_ERR_SUCCESS on success, or GREATEST_ERR_NULL_ARG on NULL.
  */
 NO_DISCARD greatest_err_t greatest_vclock_cmp(const greatest_vclock_t *a,
@@ -967,6 +968,14 @@ NO_DISCARD greatest_err_t greatest_open_report_file(const char *path,
                                                     greatest_output_fmt_t fmt);
 
 /**
+ * @brief Close any owned structured report file and reset output to
+ * GREATEST_STDOUT.
+ * @return GREATEST_ERR_SUCCESS on success, or GREATEST_ERR_IO if closing an
+ * owned report file failed.
+ */
+NO_DISCARD greatest_err_t greatest_close_report_file(void);
+
+/**
  * @brief Enable or disable ANSI terminal color escapes in classic output mode.
  * @param enable Non-zero to enable color, 0 to disable.
  * @return GREATEST_ERR_SUCCESS.
@@ -974,15 +983,15 @@ NO_DISCARD greatest_err_t greatest_open_report_file(const char *path,
 NO_DISCARD greatest_err_t greatest_set_color(int enable);
 
 /**
- * @brief Enable or disable automatic CTest/CDash <DartMeasurement> summary tags
- * in classic output mode.
+ * @brief Enable or disable automatic CTest/CDash `<DartMeasurement>` summary
+ * tags in classic output mode.
  * @param enable Non-zero to enable DartMeasurement tags, 0 to disable.
  * @return GREATEST_ERR_SUCCESS.
  */
 NO_DISCARD greatest_err_t greatest_set_ctest_dart(int enable);
 
 /**
- * @brief Emit a numeric integer CTest/CDash <DartMeasurement> XML tag to the
+ * @brief Emit a numeric integer CTest/CDash `<DartMeasurement>` XML tag to the
  * active report stream.
  * @param name Measurement metric name (XML-escaped).
  * @param value Signed 64-bit integer value.
@@ -993,7 +1002,7 @@ NO_DISCARD greatest_err_t greatest_emit_dart_int(const char *name,
                                                  greatest_i64_t value);
 
 /**
- * @brief Emit a floating-point CTest/CDash <DartMeasurement> XML tag to the
+ * @brief Emit a floating-point CTest/CDash `<DartMeasurement>` XML tag to the
  * active report stream.
  * @param name Measurement metric name (XML-escaped).
  * @param value Floating-point measurement value.
@@ -1004,7 +1013,7 @@ NO_DISCARD greatest_err_t greatest_emit_dart_float(const char *name,
                                                    GREATEST_FLOAT value);
 
 /**
- * @brief Emit a string CTest/CDash <DartMeasurement> XML tag to the active
+ * @brief Emit a string CTest/CDash `<DartMeasurement>` XML tag to the active
  * report stream.
  * @param name Measurement metric name (XML-escaped).
  * @param value String measurement payload (XML-escaped).
@@ -1015,7 +1024,7 @@ NO_DISCARD greatest_err_t greatest_emit_dart_text(const char *name,
                                                   const char *value);
 
 /**
- * @brief Override PRNG shuffle seed (equivalent to -S <seed>).
+ * @brief Override PRNG shuffle seed (equivalent to `-S <seed>`).
  * @param seed Unsigned long PRNG seed value.
  * @return GREATEST_ERR_SUCCESS.
  */
@@ -1029,7 +1038,7 @@ NO_DISCARD greatest_err_t greatest_set_seed(unsigned long seed);
 NO_DISCARD greatest_err_t greatest_get_seed(unsigned long *out_seed);
 
 /**
- * @brief Set requested repeat count (-R <count>, must be >= 1).
+ * @brief Set requested repeat count (`-R <count>`, must be >= 1).
  * @param count Positive repeat count.
  * @return GREATEST_ERR_SUCCESS on success, or GREATEST_ERR_BOUNDS if count ==
  * 0.
@@ -1037,7 +1046,7 @@ NO_DISCARD greatest_err_t greatest_get_seed(unsigned long *out_seed);
 NO_DISCARD greatest_err_t greatest_set_repeat(unsigned int count);
 
 /**
- * @brief Query requested repeat count (-R <count>, defaults to 1).
+ * @brief Query requested repeat count (`-R <count>`, defaults to 1).
  * @param out_count Output pointer receiving repeat count.
  * @return GREATEST_ERR_SUCCESS on success, or GREATEST_ERR_NULL_ARG if NULL.
  */
@@ -1045,7 +1054,7 @@ NO_DISCARD greatest_err_t greatest_get_repeat(unsigned int *out_count);
 
 /**
  * @brief Query monotonic/processor elapsed timestamp in milliseconds without
- * <windows.h>.
+ * `windows.h`.
  * @param out_ms Output pointer receiving timestamp in milliseconds.
  * @return GREATEST_ERR_SUCCESS on success, GREATEST_ERR_NULL_ARG if out_ms is
  * NULL, or GREATEST_ERR_IO on clock failure.
@@ -1063,14 +1072,14 @@ NO_DISCARD greatest_err_t greatest_swap_run_info(greatest_run_info *next_info,
                                                  greatest_run_info **out_prev);
 
 /**
- * @brief Acquire global runner spinlock without <windows.h>.
+ * @brief Acquire global runner spinlock without `windows.h`.
  * @return GREATEST_ERR_SUCCESS on acquire, or GREATEST_ERR_BAD_STATE on
  * bounded spin timeout / recursive deadlock.
  */
 NO_DISCARD greatest_err_t greatest_lock_acquire(void);
 
 /**
- * @brief Release global runner spinlock without <windows.h>.
+ * @brief Release global runner spinlock without `windows.h`.
  * @return GREATEST_ERR_SUCCESS on release, or GREATEST_ERR_BAD_STATE if lock
  * was not held.
  */

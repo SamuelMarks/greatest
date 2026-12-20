@@ -706,7 +706,7 @@ extern "C" {
  */
 #define GREATEST_ASSERT_MEM_EQm(MSG, EXP, GOT, SIZE)                           \
   do {                                                                         \
-    greatest_memory_cmp_env env;                                               \
+    greatest_memory_cmp_env env = {NULL, NULL, 0U};                            \
     env.exp = (const unsigned char *)EXP;                                      \
     env.got = (const unsigned char *)GOT;                                      \
     env.size = SIZE;                                                           \

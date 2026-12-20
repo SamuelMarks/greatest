@@ -19,14 +19,14 @@ GREATEST_MAIN_DEFS();
 TEST strncat_bounded_copy(void) {
   char buf[16];
   memset(buf, 0, sizeof(buf));
-#if defined(_MSC_VER)
+#if defined(_MSC_VER) && _MSC_VER >= 1400
   ASSERT_EQ(0, strcpy_s(buf, sizeof(buf), "abcdef"));
 #else
   strcpy(buf, "abcdef");
 #endif
   buf[6] = '_';
   buf[7] = '\0';
-#if defined(_MSC_VER)
+#if defined(_MSC_VER) && _MSC_VER >= 1400
   ASSERT_EQ(0, strncat_s(buf, sizeof(buf), "xyz", 1));
 #else
   strncat(buf, "xyz", 1);

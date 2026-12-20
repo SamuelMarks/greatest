@@ -24,7 +24,7 @@ GREATEST_MAIN_DEFS();
  * @return 0 when all tests pass, non-zero otherwise.
  */
 int main(void) {
-  struct greatest_report_t report;
+  struct greatest_report_t report = {0U, 0U, 0U, 0U};
 
   GREATEST_INIT();
 

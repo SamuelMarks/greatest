@@ -41,7 +41,7 @@ NO_DISCARD static greatest_err_t greatest_report_on_suite_post(void);
 NO_DISCARD static greatest_err_t greatest_report_on_finish(void);
 
 /**
- * @brief Internal CTest/CDash <DartMeasurement> summary emitter hook.
+ * @brief Internal CTest/CDash `<DartMeasurement>` summary emitter hook.
  * @return GREATEST_ERR_SUCCESS on success, or output error.
  */
 NO_DISCARD static greatest_err_t greatest_report_emit_ctest_summary(void);
@@ -267,7 +267,7 @@ NO_DISCARD greatest_err_t greatest_buffer_test_name(const char *name) {
   size_t len = 0;
   size_t size = sizeof(g->name_buf);
   size_t suffix_len = 0;
-  greatest_err_t rc;
+  greatest_err_t rc = GREATEST_ERR_SUCCESS;
   memset(g->name_buf, 0x00, size);
   len = name != NULL ? strlen(name) : 0U;
   if (len >= size) {
@@ -295,7 +295,7 @@ NO_DISCARD greatest_err_t greatest_test_pre(const char *name,
   int match_filter = 0;
   int match_exclude = 0;
   int match = 0;
-  greatest_err_t rc;
+  greatest_err_t rc = GREATEST_ERR_SUCCESS;
   if (out_should_run == NULL) {
     return GREATEST_ERR_NULL_ARG;
   }
@@ -566,7 +566,7 @@ NO_DISCARD greatest_err_t greatest_suite_pre(const char *suite_name,
                                              int *out_should_run) {
   struct greatest_prng *p = &greatest_info.prng[0];
   int match = 0;
-  greatest_err_t rc;
+  greatest_err_t rc = GREATEST_ERR_SUCCESS;
   if (out_should_run == NULL) {
     return GREATEST_ERR_NULL_ARG;
   }
@@ -642,7 +642,7 @@ NO_DISCARD greatest_err_t greatest_suite_post(void) {
 NO_DISCARD greatest_err_t greatest_run_suite(greatest_suite_cb *suite_cb,
                                              const char *suite_name) {
   int greatest_should_run = 0;
-  greatest_err_t rc;
+  greatest_err_t rc = GREATEST_ERR_SUCCESS;
   if (suite_cb == NULL) {
     return GREATEST_ERR_NULL_ARG;
   }
@@ -668,7 +668,7 @@ NO_DISCARD greatest_err_t greatest_do_assert_equal_t(
     const void *expd, const void *got, greatest_type_info *type_info,
     void *udata, int *out_eq) {
   int eq = 0;
-  greatest_err_t rc;
+  greatest_err_t rc = GREATEST_ERR_SUCCESS;
   if (out_eq == NULL) {
     return GREATEST_ERR_NULL_ARG;
   }
@@ -904,7 +904,7 @@ NO_DISCARD greatest_err_t greatest_set_gtest_filter(const char *pattern) {
   greatest_info.test_filter = NULL;
   greatest_info.test_exclude = NULL;
   greatest_info.exact_name_match = 0U;
-  colon = strchr(buf, ':');
+  colon = (strchr)(buf, ':');
   if (colon != NULL) {
     *colon = '\0';
   }
@@ -912,15 +912,15 @@ NO_DISCARD greatest_err_t greatest_set_gtest_filter(const char *pattern) {
     return GREATEST_ERR_SUCCESS;
   }
   if (buf[0] == '-') {
-    dot = strchr(&buf[1], '.');
+    dot = (strchr)(&buf[1], '.');
     greatest_trim_stars(dot != NULL ? (dot + 1) : &buf[1], &t_part);
     if (t_part[0] != '\0') {
       greatest_info.test_exclude = t_part;
     }
     return GREATEST_ERR_SUCCESS;
   }
-  has_wildcard = (strchr(buf, '*') != NULL);
-  dot = strchr(buf, '.');
+  has_wildcard = ((strchr)(buf, '*') != NULL);
+  dot = (strchr)(buf, '.');
   if (dot != NULL) {
     *dot = '\0';
     greatest_trim_stars(buf, &s_part);
@@ -1180,14 +1180,15 @@ greatest_parse_gtest_opt(int argc, char **argv, int *io_idx, int *out_matched) {
         return rc;
       }
       GREATEST_EXIT(EXIT_FAILURE);
-    }
-    rc = greatest_apply_gtest_output(opt_val);
-    if (rc == GREATEST_ERR_BOUNDS) {
-      rc = greatest_usage(argv[0]);
-      if (rc != GREATEST_ERR_SUCCESS) {
-        return rc;
+    } else {
+      rc = greatest_apply_gtest_output(opt_val);
+      if (rc == GREATEST_ERR_BOUNDS) {
+        rc = greatest_usage(argv[0]);
+        if (rc != GREATEST_ERR_SUCCESS) {
+          return rc;
+        }
+        GREATEST_EXIT(EXIT_FAILURE);
       }
-      GREATEST_EXIT(EXIT_FAILURE);
     }
     return rc;
   }
@@ -1199,9 +1200,13 @@ greatest_parse_gtest_opt(int argc, char **argv, int *io_idx, int *out_matched) {
         return rc;
       }
       GREATEST_EXIT(EXIT_FAILURE);
+    } else {
+      bool_v = greatest_parse_bool_flag(opt_val);
+      if (bool_v >= 0) {
+        rc = greatest_set_color(bool_v);
+      }
     }
-    bool_v = greatest_parse_bool_flag(opt_val);
-    return bool_v >= 0 ? greatest_set_color(bool_v) : GREATEST_ERR_SUCCESS;
+    return rc;
   }
   greatest_match_kv_opt(argc, argv, io_idx, "--gtest_repeat", &opt_val, &hit);
   if (hit) {
@@ -1213,8 +1218,10 @@ greatest_parse_gtest_opt(int argc, char **argv, int *io_idx, int *out_matched) {
         return rc;
       }
       GREATEST_EXIT(EXIT_FAILURE);
+    } else {
+      rc = greatest_set_repeat((unsigned int)parsed_ul);
     }
-    return greatest_set_repeat((unsigned int)parsed_ul);
+    return rc;
   }
   greatest_match_kv_opt(argc, argv, io_idx, "--gtest_random_seed", &opt_val,
                         &hit);
@@ -1226,8 +1233,10 @@ greatest_parse_gtest_opt(int argc, char **argv, int *io_idx, int *out_matched) {
         return rc;
       }
       GREATEST_EXIT(EXIT_FAILURE);
+    } else {
+      rc = greatest_set_seed(parsed_ul);
     }
-    return greatest_set_seed(parsed_ul);
+    return rc;
   }
   *out_matched = 0;
   return GREATEST_ERR_SUCCESS;
@@ -1246,6 +1255,7 @@ NO_DISCARD greatest_err_t greatest_parse_options(int argc, char **argv) {
     if (argv[i] != NULL && argv[i][0] == '-') {
       char f = argv[i][1];
       unsigned long parsed_ul = 0UL;
+      rc = GREATEST_ERR_SUCCESS;
       if ((f == 's' || f == 't' || f == 'x' || f == 'S' || f == 'R') &&
           argc <= i + 1) {
         rc = greatest_usage(argv[0]);
@@ -1253,156 +1263,157 @@ NO_DISCARD greatest_err_t greatest_parse_options(int argc, char **argv) {
           return rc;
         }
         GREATEST_EXIT(EXIT_FAILURE);
-      }
-      rc = GREATEST_ERR_SUCCESS;
-      switch (f) {
-      case 's':
-        rc = greatest_set_suite_filter(argv[i + 1]);
-        i++;
-        break;
-      case 't':
-        rc = greatest_set_test_filter(argv[i + 1]);
-        i++;
-        break;
-      case 'x':
-        rc = greatest_set_test_exclude(argv[i + 1]);
-        i++;
-        break;
-      case 'S':
-        if (greatest_parse_ulong_arg(argv[i + 1], &parsed_ul) !=
-            GREATEST_ERR_SUCCESS) {
-          rc = greatest_usage(argv[0]);
-          if (rc != GREATEST_ERR_SUCCESS) {
-            return rc;
-          }
-          GREATEST_EXIT(EXIT_FAILURE);
-        }
-        rc = greatest_set_seed(parsed_ul);
-        i++;
-        break;
-      case 'R':
-        if (greatest_parse_ulong_arg(argv[i + 1], &parsed_ul) !=
-                GREATEST_ERR_SUCCESS ||
-            parsed_ul == 0UL || parsed_ul > 65535UL) {
-          rc = greatest_usage(argv[0]);
-          if (rc != GREATEST_ERR_SUCCESS) {
-            return rc;
-          }
-          GREATEST_EXIT(EXIT_FAILURE);
-        }
-        rc = greatest_set_repeat((unsigned int)parsed_ul);
-        i++;
-        break;
-      case 'e':
-        rc = greatest_set_exact_name_match();
-        break;
-      case 'f':
-        rc = greatest_stop_at_first_fail();
-        break;
-      case 'a':
-        rc = greatest_abort_on_fail();
-        break;
-      case 'l':
-        rc = greatest_list_only();
-        break;
-      case 'v':
-        rc = greatest_set_verbosity((unsigned int)greatest_info.verbosity + 1U);
-        break;
-      case 'u':
-        rc = greatest_set_update_snapshots(1);
-        break;
-      case 'h':
+      } else if (f == 'h') {
         rc = greatest_usage(argv[0]);
         if (rc != GREATEST_ERR_SUCCESS) {
           return rc;
         }
         GREATEST_EXIT(EXIT_SUCCESS);
-        break;
-      default:
-      case '-': {
-        static const struct {
-          const char *opt;
-          greatest_output_fmt_t fmt;
-          int has_path;
-        } fmt_opts[21] = {{"--tap", GREATEST_OUTPUT_TAP, 0},
-                          {"--tap14", GREATEST_OUTPUT_TAP14, 0},
-                          {"--tap14-file", GREATEST_OUTPUT_TAP14, 1},
-                          {"--junit", GREATEST_OUTPUT_JUNIT, 0},
-                          {"--junit-file", GREATEST_OUTPUT_JUNIT, 1},
-                          {"--sonarqube", GREATEST_OUTPUT_SONARQUBE, 0},
-                          {"--sonarqube-file", GREATEST_OUTPUT_SONARQUBE, 1},
-                          {"--subunit", GREATEST_OUTPUT_SUBUNIT, 0},
-                          {"--subunit-file", GREATEST_OUTPUT_SUBUNIT, 1},
-                          {"--dejagnu", GREATEST_OUTPUT_DEJAGNU, 0},
-                          {"--dejagnu-file", GREATEST_OUTPUT_DEJAGNU, 1},
-                          {"--teamcity", GREATEST_OUTPUT_TEAMCITY, 0},
-                          {"--github", GREATEST_OUTPUT_GITHUB, 0},
-                          {"--json", GREATEST_OUTPUT_JSON, 0},
-                          {"--json-file", GREATEST_OUTPUT_JSON, 1},
-                          {"--ctrf", GREATEST_OUTPUT_CTRF, 0},
-                          {"--ctrf-file", GREATEST_OUTPUT_CTRF, 1},
-                          {"--gtest-json", GREATEST_OUTPUT_GTEST_JSON, 0},
-                          {"--gtest-json-file", GREATEST_OUTPUT_GTEST_JSON, 1},
-                          {"--sarif", GREATEST_OUTPUT_SARIF, 0},
-                          {"--sarif-file", GREATEST_OUTPUT_SARIF, 1}};
-        size_t opt_idx = 0U;
-        int matched_fmt_opt = 0;
-        if (0 == strncmp("--help", argv[i], 6)) {
-          rc = greatest_usage(argv[0]);
-          if (rc != GREATEST_ERR_SUCCESS) {
-            return rc;
+      } else {
+        switch (f) {
+        case 's':
+          rc = greatest_set_suite_filter(argv[i + 1]);
+          i++;
+          break;
+        case 't':
+          rc = greatest_set_test_filter(argv[i + 1]);
+          i++;
+          break;
+        case 'x':
+          rc = greatest_set_test_exclude(argv[i + 1]);
+          i++;
+          break;
+        case 'S':
+          if (greatest_parse_ulong_arg(argv[i + 1], &parsed_ul) !=
+              GREATEST_ERR_SUCCESS) {
+            rc = greatest_usage(argv[0]);
+            if (rc != GREATEST_ERR_SUCCESS) {
+              return rc;
+            }
+            GREATEST_EXIT(EXIT_FAILURE);
+          } else {
+            rc = greatest_set_seed(parsed_ul);
+            i++;
           }
-          GREATEST_EXIT(EXIT_SUCCESS);
-        } else if (0 == strcmp("--update-snapshots", argv[i])) {
+          break;
+        case 'R':
+          if (greatest_parse_ulong_arg(argv[i + 1], &parsed_ul) !=
+                  GREATEST_ERR_SUCCESS ||
+              parsed_ul == 0UL || parsed_ul > 65535UL) {
+            rc = greatest_usage(argv[0]);
+            if (rc != GREATEST_ERR_SUCCESS) {
+              return rc;
+            }
+            GREATEST_EXIT(EXIT_FAILURE);
+          } else {
+            rc = greatest_set_repeat((unsigned int)parsed_ul);
+            i++;
+          }
+          break;
+        case 'e':
+          rc = greatest_set_exact_name_match();
+          break;
+        case 'f':
+          rc = greatest_stop_at_first_fail();
+          break;
+        case 'a':
+          rc = greatest_abort_on_fail();
+          break;
+        case 'l':
+          rc = greatest_list_only();
+          break;
+        case 'v':
+          rc = greatest_set_verbosity((unsigned int)greatest_info.verbosity +
+                                      1U);
+          break;
+        case 'u':
           rc = greatest_set_update_snapshots(1);
           break;
-        } else if (0 == strcmp("--color", argv[i])) {
-          rc = greatest_set_color(1);
-          break;
-        } else if (0 == strcmp("--ctest-dart", argv[i])) {
-          rc = greatest_set_ctest_dart(1);
-          break;
-        } else if (0 == strcmp("--", argv[i])) {
-          return GREATEST_ERR_SUCCESS;
-        } else if (0 == strncmp("--gtest_", argv[i], 8)) {
-          rc = greatest_parse_gtest_opt(argc, argv, &i, &matched_fmt_opt);
-          if (matched_fmt_opt) {
-            break;
-          }
-        }
-        for (opt_idx = 0U; opt_idx < 21U; opt_idx++) {
-          if (0 == strcmp(fmt_opts[opt_idx].opt, argv[i])) {
-            matched_fmt_opt = 1;
-            if (fmt_opts[opt_idx].has_path != 0) {
-              if (argc <= i + 1) {
-                rc = greatest_usage(argv[0]);
-                if (rc != GREATEST_ERR_SUCCESS) {
-                  return rc;
-                }
-                GREATEST_EXIT(EXIT_FAILURE);
-              }
-              rc =
-                  greatest_open_report_file(argv[i + 1], fmt_opts[opt_idx].fmt);
-              i++;
-            } else {
-              rc = greatest_set_output_format(fmt_opts[opt_idx].fmt);
+        default:
+        case '-': {
+          static const struct {
+            const char *opt;
+            greatest_output_fmt_t fmt;
+            int has_path;
+          } fmt_opts[21] = {
+              {"--tap", GREATEST_OUTPUT_TAP, 0},
+              {"--tap14", GREATEST_OUTPUT_TAP14, 0},
+              {"--tap14-file", GREATEST_OUTPUT_TAP14, 1},
+              {"--junit", GREATEST_OUTPUT_JUNIT, 0},
+              {"--junit-file", GREATEST_OUTPUT_JUNIT, 1},
+              {"--sonarqube", GREATEST_OUTPUT_SONARQUBE, 0},
+              {"--sonarqube-file", GREATEST_OUTPUT_SONARQUBE, 1},
+              {"--subunit", GREATEST_OUTPUT_SUBUNIT, 0},
+              {"--subunit-file", GREATEST_OUTPUT_SUBUNIT, 1},
+              {"--dejagnu", GREATEST_OUTPUT_DEJAGNU, 0},
+              {"--dejagnu-file", GREATEST_OUTPUT_DEJAGNU, 1},
+              {"--teamcity", GREATEST_OUTPUT_TEAMCITY, 0},
+              {"--github", GREATEST_OUTPUT_GITHUB, 0},
+              {"--json", GREATEST_OUTPUT_JSON, 0},
+              {"--json-file", GREATEST_OUTPUT_JSON, 1},
+              {"--ctrf", GREATEST_OUTPUT_CTRF, 0},
+              {"--ctrf-file", GREATEST_OUTPUT_CTRF, 1},
+              {"--gtest-json", GREATEST_OUTPUT_GTEST_JSON, 0},
+              {"--gtest-json-file", GREATEST_OUTPUT_GTEST_JSON, 1},
+              {"--sarif", GREATEST_OUTPUT_SARIF, 0},
+              {"--sarif-file", GREATEST_OUTPUT_SARIF, 1}};
+          size_t opt_idx = 0U;
+          int matched_fmt_opt = 0;
+          if (0 == strncmp("--help", argv[i], 6)) {
+            rc = greatest_usage(argv[0]);
+            if (rc != GREATEST_ERR_SUCCESS) {
+              return rc;
             }
-            break;
+            GREATEST_EXIT(EXIT_SUCCESS);
+          } else if (0 == strcmp("--update-snapshots", argv[i])) {
+            rc = greatest_set_update_snapshots(1);
+          } else if (0 == strcmp("--color", argv[i])) {
+            rc = greatest_set_color(1);
+          } else if (0 == strcmp("--ctest-dart", argv[i])) {
+            rc = greatest_set_ctest_dart(1);
+          } else if (0 == strcmp("--", argv[i])) {
+            return GREATEST_ERR_SUCCESS;
+          } else {
+            if (0 == strncmp("--gtest_", argv[i], 8)) {
+              rc = greatest_parse_gtest_opt(argc, argv, &i, &matched_fmt_opt);
+            }
+            if (!matched_fmt_opt) {
+              for (opt_idx = 0U; opt_idx < 21U; opt_idx++) {
+                if (0 == strcmp(fmt_opts[opt_idx].opt, argv[i])) {
+                  matched_fmt_opt = 1;
+                  if (fmt_opts[opt_idx].has_path != 0) {
+                    if (argc <= i + 1) {
+                      rc = greatest_usage(argv[0]);
+                      if (rc != GREATEST_ERR_SUCCESS) {
+                        return rc;
+                      }
+                      GREATEST_EXIT(EXIT_FAILURE);
+                    } else {
+                      rc = greatest_open_report_file(argv[i + 1],
+                                                     fmt_opts[opt_idx].fmt);
+                      i++;
+                    }
+                  } else {
+                    rc = greatest_set_output_format(fmt_opts[opt_idx].fmt);
+                  }
+                  break;
+                }
+              }
+            }
+            if (!matched_fmt_opt) {
+              if (GREATEST_FPRINTF(GREATEST_STDOUT, "Unknown argument '%s'\n",
+                                   argv[i]) < 0) {
+                return GREATEST_ERR_FAILURE;
+              }
+              rc = greatest_usage(argv[0]);
+              if (rc != GREATEST_ERR_SUCCESS) {
+                return rc;
+              }
+              GREATEST_EXIT(EXIT_FAILURE);
+            }
           }
         }
-        if (matched_fmt_opt) {
-          break;
         }
-        if (GREATEST_FPRINTF(GREATEST_STDOUT, "Unknown argument '%s'\n",
-                             argv[i]) < 0) {
-          return GREATEST_ERR_FAILURE;
-        }
-        rc = greatest_usage(argv[0]);
-        if (rc != GREATEST_ERR_SUCCESS) {
-          return rc;
-        }
-        GREATEST_EXIT(EXIT_FAILURE);
-      }
       }
       if (rc != GREATEST_ERR_SUCCESS) {
         return rc;
@@ -1591,7 +1602,7 @@ NO_DISCARD greatest_err_t greatest_init(void) {
 }
 
 NO_DISCARD greatest_err_t greatest_print_report(void) {
-  greatest_err_t rc;
+  greatest_err_t rc = GREATEST_ERR_SUCCESS;
   if (!GREATEST_LIST_ONLY()) {
     if (greatest_info.output_fmt != GREATEST_OUTPUT_CLASSIC &&
         greatest_info.report_suite_open != 0U) {

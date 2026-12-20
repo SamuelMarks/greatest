@@ -56,9 +56,8 @@
 #include <time.h>
 #endif
 
-#if defined(_MSC_VER) && _MSC_VER >= 1400
+#if defined(_MSC_VER) && _MSC_VER >= 1400 && defined(_DEBUG)
 #include <crtdbg.h>
-#include <intrin.h>
 #endif
 /* clang-format on */
 

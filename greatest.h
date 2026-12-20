@@ -55,9 +55,8 @@
 #include <time.h>
 #endif
 
-#if defined(_MSC_VER) && _MSC_VER >= 1400
+#if defined(_MSC_VER) && _MSC_VER >= 1400 && defined(_DEBUG)
 #include <crtdbg.h>
-#include <intrin.h>
 #endif
 /* clang-format on */
 
@@ -168,7 +167,7 @@ extern "C" {
  * function with the same interface.
  */
 #ifndef GREATEST_FPRINTF
-#if defined(_MSC_VER)
+#if defined(_MSC_VER) && _MSC_VER >= 1400
 /** @brief Safe CRT formatted stream output function on MSVC. */
 #define GREATEST_FPRINTF fprintf_s
 #else
@@ -182,7 +181,7 @@ extern "C" {
  * function with the same interface.
  */
 #ifndef GREATEST_PRINTF
-#if defined(_MSC_VER)
+#if defined(_MSC_VER) && _MSC_VER >= 1400
 /** @brief Safe CRT formatted console output function on MSVC. */
 #define GREATEST_PRINTF printf_s
 #else
@@ -243,7 +242,7 @@ extern "C" {
 #endif
 
 #ifndef GREATEST_FOPEN_READ
-#if defined(_MSC_VER)
+#if defined(_MSC_VER) && _MSC_VER >= 1400
 /**
  * @brief Open binary read stream via Safe CRT fopen_s on MSVC.
  * @param OUT_FP Pointer to FILE * destination variable.
@@ -266,7 +265,7 @@ extern "C" {
 #endif
 
 #ifndef GREATEST_FOPEN_WRITE
-#if defined(_MSC_VER)
+#if defined(_MSC_VER) && _MSC_VER >= 1400
 /**
  * @brief Open binary write stream via Safe CRT fopen_s on MSVC.
  * @param OUT_FP Pointer to FILE * destination variable.
@@ -390,7 +389,7 @@ extern "C" {
 #endif
 #endif
 
-#if defined(_MSC_VER)
+#if defined(_MSC_VER) && _MSC_VER >= 1400
 /**
  * @brief Internal Safe CRT memory copy step used by greatest_memcpy().
  * @param DEST Validated destination buffer pointer.
@@ -471,19 +470,6 @@ typedef unsigned __int64 greatest_u64_t;
 #define GREATEST_PTR_FMT "%p"
 /** @brief Printf argument cast type matching GREATEST_SIZE_FMT on MSVC. */
 typedef size_t greatest_size_fmt_t;
-/**
- * @brief Format an unsigned int into a stack buffer using Safe CRT on MSVC.
- * @param BUF Destination char array.
- * @param BUF_SZ Capacity of BUF in bytes.
- * @param VAL Unsigned int value to format.
- */
-#define GREATEST_FMT_UINT_BUF(BUF, BUF_SZ, VAL)                                \
-  do {                                                                         \
-    if (sprintf_s((BUF), (BUF_SZ), GREATEST_UINT_FMT, (unsigned int)(VAL)) <   \
-        0) {                                                                   \
-      (BUF)[0] = '\0';                                                         \
-    }                                                                          \
-  } while (GREATEST_WHILE_0)
 #else
 /** @brief Format specifier for signed int. */
 #define GREATEST_INT_FMT "%d"
@@ -508,10 +494,18 @@ typedef unsigned long greatest_u64_t;
 GREATEST_GNUC_EXT typedef long long greatest_i64_t;
 /** @brief Widest portable unsigned 64-bit integer type. */
 GREATEST_GNUC_EXT typedef unsigned long long greatest_u64_t;
+#if defined(__MINGW32__) && !defined(_UCRT) &&                                 \
+    (!defined(__USE_MINGW_ANSI_STDIO) || (__USE_MINGW_ANSI_STDIO + 0) == 0)
+/** @brief Format specifier for signed 64-bit integer on MSVCRT MinGW. */
+#define GREATEST_INT64_FMT "%I64d"
+/** @brief Format specifier for unsigned 64-bit integer on MSVCRT MinGW. */
+#define GREATEST_UINT64_FMT "%I64u"
+#else
 /** @brief Format specifier for signed 64-bit integer. */
 #define GREATEST_INT64_FMT "%lld"
 /** @brief Format specifier for unsigned 64-bit integer. */
 #define GREATEST_UINT64_FMT "%llu"
+#endif
 #else
 /** @brief Widest ISO C89 signed integer type. */
 typedef long greatest_i64_t;
@@ -535,6 +529,23 @@ typedef unsigned long greatest_size_fmt_t;
 #endif
 /** @brief Format specifier for void pointers. */
 #define GREATEST_PTR_FMT "%p"
+#endif
+
+#if defined(_MSC_VER) && _MSC_VER >= 1400
+/**
+ * @brief Format an unsigned int into a stack buffer using Safe CRT on MSVC.
+ * @param BUF Destination char array.
+ * @param BUF_SZ Capacity of BUF in bytes.
+ * @param VAL Unsigned int value to format.
+ */
+#define GREATEST_FMT_UINT_BUF(BUF, BUF_SZ, VAL)                                \
+  do {                                                                         \
+    if (sprintf_s((BUF), (BUF_SZ), GREATEST_UINT_FMT, (unsigned int)(VAL)) <   \
+        0) {                                                                   \
+      (BUF)[0] = '\0';                                                         \
+    }                                                                          \
+  } while (GREATEST_WHILE_0)
+#else
 /**
  * @brief Format an unsigned int into a stack buffer in pure C89 without
  * deprecated sprintf.
@@ -647,6 +658,28 @@ typedef unsigned long greatest_size_fmt_t;
     *(LOCK_PTR) = (VAL);                                                       \
   } while (GREATEST_WHILE_0)
 #elif defined(_MSC_VER) && _MSC_VER >= 1400
+#if defined(_M_X64)
+/**
+ * @brief Forward-declared MSVC _InterlockedExchange intrinsic on x64 without
+ * windows.h or intrin.h.
+ * @param target Pointer to volatile long lock word.
+ * @param value New lock value.
+ * @return Previous lock value.
+ */
+long _InterlockedExchange(long volatile *target, long value);
+#else
+/**
+ * @brief Forward-declared MSVC _InterlockedExchange intrinsic without windows.h
+ * or intrin.h.
+ * @param target Pointer to volatile long lock word.
+ * @param value New lock value.
+ * @return Previous lock value.
+ */
+long __cdecl _InterlockedExchange(long volatile *target, long value);
+#endif
+#if !defined(_M_CEE_PURE) && !defined(_M_CEE)
+#pragma intrinsic(_InterlockedExchange)
+#endif
 /**
  * @brief Atomic lock exchange via MSVC _InterlockedExchange (zero windows.h).
  * @param LOCK_PTR Pointer to volatile long lock variable.
@@ -708,20 +741,24 @@ typedef unsigned long greatest_size_fmt_t;
                          greatest_qpc_f.QuadPart));                            \
   } while (GREATEST_WHILE_0)
 #else
+/** @brief Forward-declared Win32 LARGE_INTEGER union tag without windows.h. */
+union _LARGE_INTEGER;
 /** @brief Win32 DLL import calling convention prefix without windows.h. */
 #define GREATEST_WIN32_DLLIMPORT __declspec(dllimport) int __stdcall
 /**
- * @brief Forward-declared Win32 QueryPerformanceCounter without windows.h.
- * @param p Output 64-bit tick counter.
+ * @brief Forward-declared Win32 QueryPerformanceCounter without windows.h
+ * (signature-compatible if winsock2.h or windows.h is included later).
+ * @param p Output 64-bit tick counter union pointer.
  * @return Non-zero on success.
  */
-GREATEST_WIN32_DLLIMPORT QueryPerformanceCounter(greatest_i64_t *p);
+GREATEST_WIN32_DLLIMPORT QueryPerformanceCounter(union _LARGE_INTEGER *p);
 /**
- * @brief Forward-declared Win32 QueryPerformanceFrequency without windows.h.
- * @param p Output 64-bit ticks per second.
+ * @brief Forward-declared Win32 QueryPerformanceFrequency without windows.h
+ * (signature-compatible if winsock2.h or windows.h is included later).
+ * @param p Output 64-bit ticks-per-second union pointer.
  * @return Non-zero on success.
  */
-GREATEST_WIN32_DLLIMPORT QueryPerformanceFrequency(greatest_i64_t *p);
+GREATEST_WIN32_DLLIMPORT QueryPerformanceFrequency(union _LARGE_INTEGER *p);
 /**
  * @brief Win32 QueryPerformanceCounter wall-clock query without windows.h.
  * @param OUT_MS Pointer to unsigned long output milliseconds.
@@ -730,9 +767,11 @@ GREATEST_WIN32_DLLIMPORT QueryPerformanceFrequency(greatest_i64_t *p);
   do {                                                                         \
     greatest_i64_t greatest_qpc_c = (greatest_i64_t)0;                         \
     greatest_i64_t greatest_qpc_f = (greatest_i64_t)0;                         \
-    if (!QueryPerformanceFrequency(&greatest_qpc_f) ||                         \
+    if (!QueryPerformanceFrequency(                                            \
+            (union _LARGE_INTEGER *)(void *)&greatest_qpc_f) ||                \
         greatest_qpc_f <= (greatest_i64_t)0 ||                                 \
-        !QueryPerformanceCounter(&greatest_qpc_c)) {                           \
+        !QueryPerformanceCounter(                                              \
+            (union _LARGE_INTEGER *)(void *)&greatest_qpc_c)) {                \
       return GREATEST_ERR_IO;                                                  \
     }                                                                          \
     *(OUT_MS) = (unsigned long)(((greatest_qpc_c / greatest_qpc_f) *           \
@@ -946,7 +985,8 @@ typedef enum greatest_flag_t {
   GREATEST_FLAG_UPDATE_SNAPSHOTS = 0x08,
   /** @brief Emit ANSI color escapes in console output. */
   GREATEST_FLAG_COLOR = 0x10,
-  /** @brief Emit CTest/CDash <DartMeasurement> summary tags in classic mode. */
+  /** @brief Emit CTest/CDash `<DartMeasurement>` summary tags in classic mode.
+   */
   GREATEST_FLAG_CTEST_DART = 0x20,
   /** @brief Format list-only output in GoogleTest Suite./test syntax. */
   GREATEST_FLAG_GTEST_LIST = 0x40
@@ -1303,9 +1343,9 @@ typedef struct greatest_run_info {
   unsigned char owns_report_out;
   /** @brief Non-zero once structured report header has been emitted. */
   unsigned char report_header_emitted;
-  /** @brief Non-zero while a structured JUnit <testsuite> element is open. */
+  /** @brief Non-zero while a structured JUnit `<testsuite>` element is open. */
   unsigned char report_suite_open;
-  /** @brief Non-zero when -S <seed> CLI override was supplied. */
+  /** @brief Non-zero when `-S <seed>` CLI override was supplied. */
   unsigned char has_cli_seed;
   /** @brief Stream destination for structured TAP/JUnit/JSON reports. */
   FILE *report_out;
@@ -1316,9 +1356,9 @@ typedef struct greatest_run_info {
   /** @brief Count of structured suites emitted (for GTest JSON comma
    * separation). */
   unsigned int report_suite_count;
-  /** @brief Requested test repeat iteration count (-R <count>, default 1). */
+  /** @brief Requested test repeat iteration count (`-R <count>`, default 1). */
   unsigned int repeat_count;
-  /** @brief CLI shuffle seed value supplied via -S <seed>. */
+  /** @brief CLI shuffle seed value supplied via `-S <seed>`. */
   unsigned long cli_seed;
   /** @brief Percolated error code captured during an active void SUITE body. */
   greatest_err_t suite_err;
@@ -1939,7 +1979,7 @@ NO_DISCARD greatest_err_t greatest_trace_print(void);
 NO_DISCARD greatest_err_t greatest_set_update_snapshots(int enable);
 
 /**
- * @brief Pure IEEE-754 byte-level NaN predicate (zero <math.h> dependency and
+ * @brief Pure IEEE-754 byte-level NaN predicate (zero `<math.h>` dependency and
  * immune to x87 FCOM parity folding or fast-math flags).
  * @param val Floating-point value to inspect.
  * @return 1 if val is an IEEE-754 quiet or signaling NaN, 0 otherwise.
@@ -1947,7 +1987,7 @@ NO_DISCARD greatest_err_t greatest_set_update_snapshots(int enable);
 NO_DISCARD int greatest_math_is_nan(GREATEST_FLOAT val);
 
 /**
- * @brief Pure IEEE-754 byte-level finiteness predicate (zero <math.h>
+ * @brief Pure IEEE-754 byte-level finiteness predicate (zero `<math.h>`
  * dependency).
  * @param val Floating-point value to inspect.
  * @return 1 if val is finite (neither NaN nor +/-Infinity), 0 otherwise.
@@ -2149,7 +2189,8 @@ NO_DISCARD greatest_err_t greatest_vclock_now_ms(const greatest_vclock_t *clk,
  * @brief Compare two virtual clock timestamps (-1, 0, or +1).
  * @param a First virtual clock timestamp.
  * @param b Second virtual clock timestamp.
- * @param out_cmp Output pointer receiving -1 if a<b, 0 if a==b, +1 if a>b.
+ * @param out_cmp Output pointer receiving -1 if a < b, 0 if a == b, +1 if
+ * a > b.
  * @return GREATEST_ERR_SUCCESS on success, or GREATEST_ERR_NULL_ARG on NULL.
  */
 NO_DISCARD greatest_err_t greatest_vclock_cmp(const greatest_vclock_t *a,
@@ -2336,6 +2377,14 @@ NO_DISCARD greatest_err_t greatest_open_report_file(const char *path,
                                                     greatest_output_fmt_t fmt);
 
 /**
+ * @brief Close any owned structured report file and reset output to
+ * GREATEST_STDOUT.
+ * @return GREATEST_ERR_SUCCESS on success, or GREATEST_ERR_IO if closing an
+ * owned report file failed.
+ */
+NO_DISCARD greatest_err_t greatest_close_report_file(void);
+
+/**
  * @brief Enable or disable ANSI terminal color escapes in classic output mode.
  * @param enable Non-zero to enable color, 0 to disable.
  * @return GREATEST_ERR_SUCCESS.
@@ -2343,15 +2392,15 @@ NO_DISCARD greatest_err_t greatest_open_report_file(const char *path,
 NO_DISCARD greatest_err_t greatest_set_color(int enable);
 
 /**
- * @brief Enable or disable automatic CTest/CDash <DartMeasurement> summary tags
- * in classic output mode.
+ * @brief Enable or disable automatic CTest/CDash `<DartMeasurement>` summary
+ * tags in classic output mode.
  * @param enable Non-zero to enable DartMeasurement tags, 0 to disable.
  * @return GREATEST_ERR_SUCCESS.
  */
 NO_DISCARD greatest_err_t greatest_set_ctest_dart(int enable);
 
 /**
- * @brief Emit a numeric integer CTest/CDash <DartMeasurement> XML tag to the
+ * @brief Emit a numeric integer CTest/CDash `<DartMeasurement>` XML tag to the
  * active report stream.
  * @param name Measurement metric name (XML-escaped).
  * @param value Signed 64-bit integer value.
@@ -2362,7 +2411,7 @@ NO_DISCARD greatest_err_t greatest_emit_dart_int(const char *name,
                                                  greatest_i64_t value);
 
 /**
- * @brief Emit a floating-point CTest/CDash <DartMeasurement> XML tag to the
+ * @brief Emit a floating-point CTest/CDash `<DartMeasurement>` XML tag to the
  * active report stream.
  * @param name Measurement metric name (XML-escaped).
  * @param value Floating-point measurement value.
@@ -2373,7 +2422,7 @@ NO_DISCARD greatest_err_t greatest_emit_dart_float(const char *name,
                                                    GREATEST_FLOAT value);
 
 /**
- * @brief Emit a string CTest/CDash <DartMeasurement> XML tag to the active
+ * @brief Emit a string CTest/CDash `<DartMeasurement>` XML tag to the active
  * report stream.
  * @param name Measurement metric name (XML-escaped).
  * @param value String measurement payload (XML-escaped).
@@ -2384,7 +2433,7 @@ NO_DISCARD greatest_err_t greatest_emit_dart_text(const char *name,
                                                   const char *value);
 
 /**
- * @brief Override PRNG shuffle seed (equivalent to -S <seed>).
+ * @brief Override PRNG shuffle seed (equivalent to `-S <seed>`).
  * @param seed Unsigned long PRNG seed value.
  * @return GREATEST_ERR_SUCCESS.
  */
@@ -2398,7 +2447,7 @@ NO_DISCARD greatest_err_t greatest_set_seed(unsigned long seed);
 NO_DISCARD greatest_err_t greatest_get_seed(unsigned long *out_seed);
 
 /**
- * @brief Set requested repeat count (-R <count>, must be >= 1).
+ * @brief Set requested repeat count (`-R <count>`, must be >= 1).
  * @param count Positive repeat count.
  * @return GREATEST_ERR_SUCCESS on success, or GREATEST_ERR_BOUNDS if count ==
  * 0.
@@ -2406,7 +2455,7 @@ NO_DISCARD greatest_err_t greatest_get_seed(unsigned long *out_seed);
 NO_DISCARD greatest_err_t greatest_set_repeat(unsigned int count);
 
 /**
- * @brief Query requested repeat count (-R <count>, defaults to 1).
+ * @brief Query requested repeat count (`-R <count>`, defaults to 1).
  * @param out_count Output pointer receiving repeat count.
  * @return GREATEST_ERR_SUCCESS on success, or GREATEST_ERR_NULL_ARG if NULL.
  */
@@ -2414,7 +2463,7 @@ NO_DISCARD greatest_err_t greatest_get_repeat(unsigned int *out_count);
 
 /**
  * @brief Query monotonic/processor elapsed timestamp in milliseconds without
- * <windows.h>.
+ * `windows.h`.
  * @param out_ms Output pointer receiving timestamp in milliseconds.
  * @return GREATEST_ERR_SUCCESS on success, GREATEST_ERR_NULL_ARG if out_ms is
  * NULL, or GREATEST_ERR_IO on clock failure.
@@ -2432,14 +2481,14 @@ NO_DISCARD greatest_err_t greatest_swap_run_info(greatest_run_info *next_info,
                                                  greatest_run_info **out_prev);
 
 /**
- * @brief Acquire global runner spinlock without <windows.h>.
+ * @brief Acquire global runner spinlock without `windows.h`.
  * @return GREATEST_ERR_SUCCESS on acquire, or GREATEST_ERR_BAD_STATE on
  * bounded spin timeout / recursive deadlock.
  */
 NO_DISCARD greatest_err_t greatest_lock_acquire(void);
 
 /**
- * @brief Release global runner spinlock without <windows.h>.
+ * @brief Release global runner spinlock without `windows.h`.
  * @return GREATEST_ERR_SUCCESS on release, or GREATEST_ERR_BAD_STATE if lock
  * was not held.
  */
@@ -3165,21 +3214,22 @@ NO_DISCARD greatest_err_t greatest_lock_release(void);
   GREATEST_TRY(greatest_mock_stream_write((S), (SRC), (LEN), (OUT_WROTE)))
 
 /**
- * @brief Emit a CTest/CDash integer <DartMeasurement> tag inside a TEST.
+ * @brief Emit a CTest/CDash integer `<DartMeasurement>` tag inside a TEST.
  * @param NAME Measurement tag name.
  * @param VAL Signed long integer measurement value.
  */
 #define GREATEST_EMIT_DART_INT(NAME, VAL)                                      \
   GREATEST_TRY(greatest_emit_dart_int((NAME), (VAL)))
 /**
- * @brief Emit a CTest/CDash floating-point <DartMeasurement> tag inside a TEST.
+ * @brief Emit a CTest/CDash floating-point `<DartMeasurement>` tag inside a
+ * TEST.
  * @param NAME Measurement tag name.
  * @param VAL Floating-point measurement value.
  */
 #define GREATEST_EMIT_DART_FLOAT(NAME, VAL)                                    \
   GREATEST_TRY(greatest_emit_dart_float((NAME), (VAL)))
 /**
- * @brief Emit a CTest/CDash text <DartMeasurement> tag inside a TEST.
+ * @brief Emit a CTest/CDash text `<DartMeasurement>` tag inside a TEST.
  * @param NAME Measurement tag name.
  * @param VAL Null-terminated measurement text value.
  */
@@ -4299,7 +4349,7 @@ NO_DISCARD greatest_err_t greatest_lock_release(void);
  */
 #define GREATEST_ASSERT_MEM_EQm(MSG, EXP, GOT, SIZE)                           \
   do {                                                                         \
-    greatest_memory_cmp_env env;                                               \
+    greatest_memory_cmp_env env = {NULL, NULL, 0U};                            \
     env.exp = (const unsigned char *)EXP;                                      \
     env.got = (const unsigned char *)GOT;                                      \
     env.size = SIZE;                                                           \
@@ -5681,7 +5731,7 @@ NO_DISCARD greatest_err_t greatest_lock_release(void);
  */
 #define GREATEST_EXPECT_MEM_EQm(MSG, EXP, GOT, SIZE)                           \
   do {                                                                         \
-    greatest_memory_cmp_env greatest_exp_env;                                  \
+    greatest_memory_cmp_env greatest_exp_env = {NULL, NULL, 0U};               \
     greatest_exp_env.exp = (const unsigned char *)(EXP);                       \
     greatest_exp_env.got = (const unsigned char *)(GOT);                       \
     greatest_exp_env.size = (SIZE);                                            \
@@ -6252,7 +6302,7 @@ NO_DISCARD static greatest_err_t greatest_report_on_suite_post(void);
 NO_DISCARD static greatest_err_t greatest_report_on_finish(void);
 
 /**
- * @brief Internal CTest/CDash <DartMeasurement> summary emitter hook.
+ * @brief Internal CTest/CDash `<DartMeasurement>` summary emitter hook.
  * @return GREATEST_ERR_SUCCESS on success, or output error.
  */
 NO_DISCARD static greatest_err_t greatest_report_emit_ctest_summary(void);
@@ -6478,7 +6528,7 @@ NO_DISCARD greatest_err_t greatest_buffer_test_name(const char *name) {
   size_t len = 0;
   size_t size = sizeof(g->name_buf);
   size_t suffix_len = 0;
-  greatest_err_t rc;
+  greatest_err_t rc = GREATEST_ERR_SUCCESS;
   memset(g->name_buf, 0x00, size);
   len = name != NULL ? strlen(name) : 0U;
   if (len >= size) {
@@ -6506,7 +6556,7 @@ NO_DISCARD greatest_err_t greatest_test_pre(const char *name,
   int match_filter = 0;
   int match_exclude = 0;
   int match = 0;
-  greatest_err_t rc;
+  greatest_err_t rc = GREATEST_ERR_SUCCESS;
   if (out_should_run == NULL) {
     return GREATEST_ERR_NULL_ARG;
   }
@@ -6777,7 +6827,7 @@ NO_DISCARD greatest_err_t greatest_suite_pre(const char *suite_name,
                                              int *out_should_run) {
   struct greatest_prng *p = &greatest_info.prng[0];
   int match = 0;
-  greatest_err_t rc;
+  greatest_err_t rc = GREATEST_ERR_SUCCESS;
   if (out_should_run == NULL) {
     return GREATEST_ERR_NULL_ARG;
   }
@@ -6853,7 +6903,7 @@ NO_DISCARD greatest_err_t greatest_suite_post(void) {
 NO_DISCARD greatest_err_t greatest_run_suite(greatest_suite_cb *suite_cb,
                                              const char *suite_name) {
   int greatest_should_run = 0;
-  greatest_err_t rc;
+  greatest_err_t rc = GREATEST_ERR_SUCCESS;
   if (suite_cb == NULL) {
     return GREATEST_ERR_NULL_ARG;
   }
@@ -6879,7 +6929,7 @@ NO_DISCARD greatest_err_t greatest_do_assert_equal_t(
     const void *expd, const void *got, greatest_type_info *type_info,
     void *udata, int *out_eq) {
   int eq = 0;
-  greatest_err_t rc;
+  greatest_err_t rc = GREATEST_ERR_SUCCESS;
   if (out_eq == NULL) {
     return GREATEST_ERR_NULL_ARG;
   }
@@ -7115,7 +7165,7 @@ NO_DISCARD greatest_err_t greatest_set_gtest_filter(const char *pattern) {
   greatest_info.test_filter = NULL;
   greatest_info.test_exclude = NULL;
   greatest_info.exact_name_match = 0U;
-  colon = strchr(buf, ':');
+  colon = (strchr)(buf, ':');
   if (colon != NULL) {
     *colon = '\0';
   }
@@ -7123,15 +7173,15 @@ NO_DISCARD greatest_err_t greatest_set_gtest_filter(const char *pattern) {
     return GREATEST_ERR_SUCCESS;
   }
   if (buf[0] == '-') {
-    dot = strchr(&buf[1], '.');
+    dot = (strchr)(&buf[1], '.');
     greatest_trim_stars(dot != NULL ? (dot + 1) : &buf[1], &t_part);
     if (t_part[0] != '\0') {
       greatest_info.test_exclude = t_part;
     }
     return GREATEST_ERR_SUCCESS;
   }
-  has_wildcard = (strchr(buf, '*') != NULL);
-  dot = strchr(buf, '.');
+  has_wildcard = ((strchr)(buf, '*') != NULL);
+  dot = (strchr)(buf, '.');
   if (dot != NULL) {
     *dot = '\0';
     greatest_trim_stars(buf, &s_part);
@@ -7391,14 +7441,15 @@ greatest_parse_gtest_opt(int argc, char **argv, int *io_idx, int *out_matched) {
         return rc;
       }
       GREATEST_EXIT(EXIT_FAILURE);
-    }
-    rc = greatest_apply_gtest_output(opt_val);
-    if (rc == GREATEST_ERR_BOUNDS) {
-      rc = greatest_usage(argv[0]);
-      if (rc != GREATEST_ERR_SUCCESS) {
-        return rc;
+    } else {
+      rc = greatest_apply_gtest_output(opt_val);
+      if (rc == GREATEST_ERR_BOUNDS) {
+        rc = greatest_usage(argv[0]);
+        if (rc != GREATEST_ERR_SUCCESS) {
+          return rc;
+        }
+        GREATEST_EXIT(EXIT_FAILURE);
       }
-      GREATEST_EXIT(EXIT_FAILURE);
     }
     return rc;
   }
@@ -7410,9 +7461,13 @@ greatest_parse_gtest_opt(int argc, char **argv, int *io_idx, int *out_matched) {
         return rc;
       }
       GREATEST_EXIT(EXIT_FAILURE);
+    } else {
+      bool_v = greatest_parse_bool_flag(opt_val);
+      if (bool_v >= 0) {
+        rc = greatest_set_color(bool_v);
+      }
     }
-    bool_v = greatest_parse_bool_flag(opt_val);
-    return bool_v >= 0 ? greatest_set_color(bool_v) : GREATEST_ERR_SUCCESS;
+    return rc;
   }
   greatest_match_kv_opt(argc, argv, io_idx, "--gtest_repeat", &opt_val, &hit);
   if (hit) {
@@ -7424,8 +7479,10 @@ greatest_parse_gtest_opt(int argc, char **argv, int *io_idx, int *out_matched) {
         return rc;
       }
       GREATEST_EXIT(EXIT_FAILURE);
+    } else {
+      rc = greatest_set_repeat((unsigned int)parsed_ul);
     }
-    return greatest_set_repeat((unsigned int)parsed_ul);
+    return rc;
   }
   greatest_match_kv_opt(argc, argv, io_idx, "--gtest_random_seed", &opt_val,
                         &hit);
@@ -7437,8 +7494,10 @@ greatest_parse_gtest_opt(int argc, char **argv, int *io_idx, int *out_matched) {
         return rc;
       }
       GREATEST_EXIT(EXIT_FAILURE);
+    } else {
+      rc = greatest_set_seed(parsed_ul);
     }
-    return greatest_set_seed(parsed_ul);
+    return rc;
   }
   *out_matched = 0;
   return GREATEST_ERR_SUCCESS;
@@ -7457,6 +7516,7 @@ NO_DISCARD greatest_err_t greatest_parse_options(int argc, char **argv) {
     if (argv[i] != NULL && argv[i][0] == '-') {
       char f = argv[i][1];
       unsigned long parsed_ul = 0UL;
+      rc = GREATEST_ERR_SUCCESS;
       if ((f == 's' || f == 't' || f == 'x' || f == 'S' || f == 'R') &&
           argc <= i + 1) {
         rc = greatest_usage(argv[0]);
@@ -7464,156 +7524,157 @@ NO_DISCARD greatest_err_t greatest_parse_options(int argc, char **argv) {
           return rc;
         }
         GREATEST_EXIT(EXIT_FAILURE);
-      }
-      rc = GREATEST_ERR_SUCCESS;
-      switch (f) {
-      case 's':
-        rc = greatest_set_suite_filter(argv[i + 1]);
-        i++;
-        break;
-      case 't':
-        rc = greatest_set_test_filter(argv[i + 1]);
-        i++;
-        break;
-      case 'x':
-        rc = greatest_set_test_exclude(argv[i + 1]);
-        i++;
-        break;
-      case 'S':
-        if (greatest_parse_ulong_arg(argv[i + 1], &parsed_ul) !=
-            GREATEST_ERR_SUCCESS) {
-          rc = greatest_usage(argv[0]);
-          if (rc != GREATEST_ERR_SUCCESS) {
-            return rc;
-          }
-          GREATEST_EXIT(EXIT_FAILURE);
-        }
-        rc = greatest_set_seed(parsed_ul);
-        i++;
-        break;
-      case 'R':
-        if (greatest_parse_ulong_arg(argv[i + 1], &parsed_ul) !=
-                GREATEST_ERR_SUCCESS ||
-            parsed_ul == 0UL || parsed_ul > 65535UL) {
-          rc = greatest_usage(argv[0]);
-          if (rc != GREATEST_ERR_SUCCESS) {
-            return rc;
-          }
-          GREATEST_EXIT(EXIT_FAILURE);
-        }
-        rc = greatest_set_repeat((unsigned int)parsed_ul);
-        i++;
-        break;
-      case 'e':
-        rc = greatest_set_exact_name_match();
-        break;
-      case 'f':
-        rc = greatest_stop_at_first_fail();
-        break;
-      case 'a':
-        rc = greatest_abort_on_fail();
-        break;
-      case 'l':
-        rc = greatest_list_only();
-        break;
-      case 'v':
-        rc = greatest_set_verbosity((unsigned int)greatest_info.verbosity + 1U);
-        break;
-      case 'u':
-        rc = greatest_set_update_snapshots(1);
-        break;
-      case 'h':
+      } else if (f == 'h') {
         rc = greatest_usage(argv[0]);
         if (rc != GREATEST_ERR_SUCCESS) {
           return rc;
         }
         GREATEST_EXIT(EXIT_SUCCESS);
-        break;
-      default:
-      case '-': {
-        static const struct {
-          const char *opt;
-          greatest_output_fmt_t fmt;
-          int has_path;
-        } fmt_opts[21] = {{"--tap", GREATEST_OUTPUT_TAP, 0},
-                          {"--tap14", GREATEST_OUTPUT_TAP14, 0},
-                          {"--tap14-file", GREATEST_OUTPUT_TAP14, 1},
-                          {"--junit", GREATEST_OUTPUT_JUNIT, 0},
-                          {"--junit-file", GREATEST_OUTPUT_JUNIT, 1},
-                          {"--sonarqube", GREATEST_OUTPUT_SONARQUBE, 0},
-                          {"--sonarqube-file", GREATEST_OUTPUT_SONARQUBE, 1},
-                          {"--subunit", GREATEST_OUTPUT_SUBUNIT, 0},
-                          {"--subunit-file", GREATEST_OUTPUT_SUBUNIT, 1},
-                          {"--dejagnu", GREATEST_OUTPUT_DEJAGNU, 0},
-                          {"--dejagnu-file", GREATEST_OUTPUT_DEJAGNU, 1},
-                          {"--teamcity", GREATEST_OUTPUT_TEAMCITY, 0},
-                          {"--github", GREATEST_OUTPUT_GITHUB, 0},
-                          {"--json", GREATEST_OUTPUT_JSON, 0},
-                          {"--json-file", GREATEST_OUTPUT_JSON, 1},
-                          {"--ctrf", GREATEST_OUTPUT_CTRF, 0},
-                          {"--ctrf-file", GREATEST_OUTPUT_CTRF, 1},
-                          {"--gtest-json", GREATEST_OUTPUT_GTEST_JSON, 0},
-                          {"--gtest-json-file", GREATEST_OUTPUT_GTEST_JSON, 1},
-                          {"--sarif", GREATEST_OUTPUT_SARIF, 0},
-                          {"--sarif-file", GREATEST_OUTPUT_SARIF, 1}};
-        size_t opt_idx = 0U;
-        int matched_fmt_opt = 0;
-        if (0 == strncmp("--help", argv[i], 6)) {
-          rc = greatest_usage(argv[0]);
-          if (rc != GREATEST_ERR_SUCCESS) {
-            return rc;
+      } else {
+        switch (f) {
+        case 's':
+          rc = greatest_set_suite_filter(argv[i + 1]);
+          i++;
+          break;
+        case 't':
+          rc = greatest_set_test_filter(argv[i + 1]);
+          i++;
+          break;
+        case 'x':
+          rc = greatest_set_test_exclude(argv[i + 1]);
+          i++;
+          break;
+        case 'S':
+          if (greatest_parse_ulong_arg(argv[i + 1], &parsed_ul) !=
+              GREATEST_ERR_SUCCESS) {
+            rc = greatest_usage(argv[0]);
+            if (rc != GREATEST_ERR_SUCCESS) {
+              return rc;
+            }
+            GREATEST_EXIT(EXIT_FAILURE);
+          } else {
+            rc = greatest_set_seed(parsed_ul);
+            i++;
           }
-          GREATEST_EXIT(EXIT_SUCCESS);
-        } else if (0 == strcmp("--update-snapshots", argv[i])) {
+          break;
+        case 'R':
+          if (greatest_parse_ulong_arg(argv[i + 1], &parsed_ul) !=
+                  GREATEST_ERR_SUCCESS ||
+              parsed_ul == 0UL || parsed_ul > 65535UL) {
+            rc = greatest_usage(argv[0]);
+            if (rc != GREATEST_ERR_SUCCESS) {
+              return rc;
+            }
+            GREATEST_EXIT(EXIT_FAILURE);
+          } else {
+            rc = greatest_set_repeat((unsigned int)parsed_ul);
+            i++;
+          }
+          break;
+        case 'e':
+          rc = greatest_set_exact_name_match();
+          break;
+        case 'f':
+          rc = greatest_stop_at_first_fail();
+          break;
+        case 'a':
+          rc = greatest_abort_on_fail();
+          break;
+        case 'l':
+          rc = greatest_list_only();
+          break;
+        case 'v':
+          rc = greatest_set_verbosity((unsigned int)greatest_info.verbosity +
+                                      1U);
+          break;
+        case 'u':
           rc = greatest_set_update_snapshots(1);
           break;
-        } else if (0 == strcmp("--color", argv[i])) {
-          rc = greatest_set_color(1);
-          break;
-        } else if (0 == strcmp("--ctest-dart", argv[i])) {
-          rc = greatest_set_ctest_dart(1);
-          break;
-        } else if (0 == strcmp("--", argv[i])) {
-          return GREATEST_ERR_SUCCESS;
-        } else if (0 == strncmp("--gtest_", argv[i], 8)) {
-          rc = greatest_parse_gtest_opt(argc, argv, &i, &matched_fmt_opt);
-          if (matched_fmt_opt) {
-            break;
-          }
-        }
-        for (opt_idx = 0U; opt_idx < 21U; opt_idx++) {
-          if (0 == strcmp(fmt_opts[opt_idx].opt, argv[i])) {
-            matched_fmt_opt = 1;
-            if (fmt_opts[opt_idx].has_path != 0) {
-              if (argc <= i + 1) {
-                rc = greatest_usage(argv[0]);
-                if (rc != GREATEST_ERR_SUCCESS) {
-                  return rc;
-                }
-                GREATEST_EXIT(EXIT_FAILURE);
-              }
-              rc =
-                  greatest_open_report_file(argv[i + 1], fmt_opts[opt_idx].fmt);
-              i++;
-            } else {
-              rc = greatest_set_output_format(fmt_opts[opt_idx].fmt);
+        default:
+        case '-': {
+          static const struct {
+            const char *opt;
+            greatest_output_fmt_t fmt;
+            int has_path;
+          } fmt_opts[21] = {
+              {"--tap", GREATEST_OUTPUT_TAP, 0},
+              {"--tap14", GREATEST_OUTPUT_TAP14, 0},
+              {"--tap14-file", GREATEST_OUTPUT_TAP14, 1},
+              {"--junit", GREATEST_OUTPUT_JUNIT, 0},
+              {"--junit-file", GREATEST_OUTPUT_JUNIT, 1},
+              {"--sonarqube", GREATEST_OUTPUT_SONARQUBE, 0},
+              {"--sonarqube-file", GREATEST_OUTPUT_SONARQUBE, 1},
+              {"--subunit", GREATEST_OUTPUT_SUBUNIT, 0},
+              {"--subunit-file", GREATEST_OUTPUT_SUBUNIT, 1},
+              {"--dejagnu", GREATEST_OUTPUT_DEJAGNU, 0},
+              {"--dejagnu-file", GREATEST_OUTPUT_DEJAGNU, 1},
+              {"--teamcity", GREATEST_OUTPUT_TEAMCITY, 0},
+              {"--github", GREATEST_OUTPUT_GITHUB, 0},
+              {"--json", GREATEST_OUTPUT_JSON, 0},
+              {"--json-file", GREATEST_OUTPUT_JSON, 1},
+              {"--ctrf", GREATEST_OUTPUT_CTRF, 0},
+              {"--ctrf-file", GREATEST_OUTPUT_CTRF, 1},
+              {"--gtest-json", GREATEST_OUTPUT_GTEST_JSON, 0},
+              {"--gtest-json-file", GREATEST_OUTPUT_GTEST_JSON, 1},
+              {"--sarif", GREATEST_OUTPUT_SARIF, 0},
+              {"--sarif-file", GREATEST_OUTPUT_SARIF, 1}};
+          size_t opt_idx = 0U;
+          int matched_fmt_opt = 0;
+          if (0 == strncmp("--help", argv[i], 6)) {
+            rc = greatest_usage(argv[0]);
+            if (rc != GREATEST_ERR_SUCCESS) {
+              return rc;
             }
-            break;
+            GREATEST_EXIT(EXIT_SUCCESS);
+          } else if (0 == strcmp("--update-snapshots", argv[i])) {
+            rc = greatest_set_update_snapshots(1);
+          } else if (0 == strcmp("--color", argv[i])) {
+            rc = greatest_set_color(1);
+          } else if (0 == strcmp("--ctest-dart", argv[i])) {
+            rc = greatest_set_ctest_dart(1);
+          } else if (0 == strcmp("--", argv[i])) {
+            return GREATEST_ERR_SUCCESS;
+          } else {
+            if (0 == strncmp("--gtest_", argv[i], 8)) {
+              rc = greatest_parse_gtest_opt(argc, argv, &i, &matched_fmt_opt);
+            }
+            if (!matched_fmt_opt) {
+              for (opt_idx = 0U; opt_idx < 21U; opt_idx++) {
+                if (0 == strcmp(fmt_opts[opt_idx].opt, argv[i])) {
+                  matched_fmt_opt = 1;
+                  if (fmt_opts[opt_idx].has_path != 0) {
+                    if (argc <= i + 1) {
+                      rc = greatest_usage(argv[0]);
+                      if (rc != GREATEST_ERR_SUCCESS) {
+                        return rc;
+                      }
+                      GREATEST_EXIT(EXIT_FAILURE);
+                    } else {
+                      rc = greatest_open_report_file(argv[i + 1],
+                                                     fmt_opts[opt_idx].fmt);
+                      i++;
+                    }
+                  } else {
+                    rc = greatest_set_output_format(fmt_opts[opt_idx].fmt);
+                  }
+                  break;
+                }
+              }
+            }
+            if (!matched_fmt_opt) {
+              if (GREATEST_FPRINTF(GREATEST_STDOUT, "Unknown argument '%s'\n",
+                                   argv[i]) < 0) {
+                return GREATEST_ERR_FAILURE;
+              }
+              rc = greatest_usage(argv[0]);
+              if (rc != GREATEST_ERR_SUCCESS) {
+                return rc;
+              }
+              GREATEST_EXIT(EXIT_FAILURE);
+            }
           }
         }
-        if (matched_fmt_opt) {
-          break;
         }
-        if (GREATEST_FPRINTF(GREATEST_STDOUT, "Unknown argument '%s'\n",
-                             argv[i]) < 0) {
-          return GREATEST_ERR_FAILURE;
-        }
-        rc = greatest_usage(argv[0]);
-        if (rc != GREATEST_ERR_SUCCESS) {
-          return rc;
-        }
-        GREATEST_EXIT(EXIT_FAILURE);
-      }
       }
       if (rc != GREATEST_ERR_SUCCESS) {
         return rc;
@@ -7802,7 +7863,7 @@ NO_DISCARD greatest_err_t greatest_init(void) {
 }
 
 NO_DISCARD greatest_err_t greatest_print_report(void) {
-  greatest_err_t rc;
+  greatest_err_t rc = GREATEST_ERR_SUCCESS;
   if (!GREATEST_LIST_ONLY()) {
     if (greatest_info.output_fmt != GREATEST_OUTPUT_CLASSIC &&
         greatest_info.report_suite_open != 0U) {
@@ -8470,7 +8531,7 @@ NO_DISCARD greatest_err_t greatest_run_oom_sweep(greatest_oom_target_cb *cb,
 
 /**
  * @brief Unpack IEEE-754 binary32/binary64 max-exponent and non-zero-mantissa
- * flags directly from memory representation without <math.h> or x87 FCOM.
+ * flags directly from memory representation without `<math.h>` or x87 FCOM.
  * @param val Floating-point value to inspect.
  * @param out_is_max_exp Set to 1 when all exponent bits are 1, else 0.
  * @param out_has_mant Set to 1 when any mantissa bit is 1, else 0.
@@ -8761,7 +8822,7 @@ greatest_do_assert_str_rel(const char *haystack, const char *needle,
     size_t h_len = strlen(haystack);
     size_t n_len = strlen(needle);
     if (mode == GREATEST_STR_REL_CONTAINS) {
-      eq = (strstr(haystack, needle) != NULL);
+      eq = ((strstr)(haystack, needle) != NULL);
     } else if (mode == GREATEST_STR_REL_PREFIX) {
       eq = (n_len <= h_len && memcmp(haystack, needle, n_len) == 0);
     } else {
@@ -10466,6 +10527,10 @@ NO_DISCARD greatest_err_t greatest_open_report_file(const char *path,
   return GREATEST_ERR_SUCCESS;
 }
 
+NO_DISCARD greatest_err_t greatest_close_report_file(void) {
+  return greatest_set_report_stream(NULL);
+}
+
 NO_DISCARD greatest_err_t greatest_set_color(int enable) {
   if (enable != 0) {
     greatest_info.flags = (unsigned char)(greatest_info.flags |
@@ -10680,8 +10745,8 @@ greatest_run_info greatest_info;
 
 #else
 
-/** @brief Include greatest runner definitions in the main test file. */
-#define GREATEST_MAIN_DEFS()                                                   \
+/** @brief Internal implementation chunk 1 for GREATEST_MAIN_DEFS. */
+#define GREATEST_MAIN_DEFS_1_()                                                \
   NO_DISCARD static greatest_err_t greatest_report_on_suite_pre(               \
       const char *suite_name);                                                 \
   NO_DISCARD static greatest_err_t greatest_report_on_test_result(             \
@@ -10794,7 +10859,10 @@ greatest_run_info greatest_info;
       return GREATEST_ERR_FAILURE;                                             \
     }                                                                          \
     return GREATEST_ERR_SUCCESS;                                               \
-  }                                                                            \
+  }
+
+/** @brief Internal implementation chunk 2 for GREATEST_MAIN_DEFS. */
+#define GREATEST_MAIN_DEFS_2_()                                                \
   NO_DISCARD greatest_err_t greatest_memcpy(void *dest, size_t dest_sz,        \
                                             const void *src, size_t count) {   \
     if (dest == NULL || src == NULL) {                                         \
@@ -10862,7 +10930,7 @@ greatest_run_info greatest_info;
     size_t len = 0;                                                            \
     size_t size = sizeof(g->name_buf);                                         \
     size_t suffix_len = 0;                                                     \
-    greatest_err_t rc;                                                         \
+    greatest_err_t rc = GREATEST_ERR_SUCCESS;                                  \
     memset(g->name_buf, 0x00, size);                                           \
     len = name != NULL ? strlen(name) : 0U;                                    \
     if (len >= size) {                                                         \
@@ -10889,7 +10957,7 @@ greatest_run_info greatest_info;
     int match_filter = 0;                                                      \
     int match_exclude = 0;                                                     \
     int match = 0;                                                             \
-    greatest_err_t rc;                                                         \
+    greatest_err_t rc = GREATEST_ERR_SUCCESS;                                  \
     if (out_should_run == NULL) {                                              \
       return GREATEST_ERR_NULL_ARG;                                            \
     }                                                                          \
@@ -10956,7 +11024,10 @@ greatest_run_info greatest_info;
   clear:                                                                       \
     g->name_suffix = NULL;                                                     \
     return GREATEST_ERR_SUCCESS;                                               \
-  }                                                                            \
+  }
+
+/** @brief Internal implementation chunk 3 for GREATEST_MAIN_DEFS. */
+#define GREATEST_MAIN_DEFS_3_()                                                \
   NO_DISCARD greatest_err_t greatest_do_pass(void) {                           \
     struct greatest_run_info *g = &greatest_info;                              \
     int color = (g->flags & GREATEST_FLAG_COLOR) != 0U;                        \
@@ -11110,7 +11181,10 @@ greatest_run_info greatest_info;
       return GREATEST_ERR_FAILURE;                                             \
     }                                                                          \
     return GREATEST_ERR_SUCCESS;                                               \
-  }                                                                            \
+  }
+
+/** @brief Internal implementation chunk 4 for GREATEST_MAIN_DEFS. */
+#define GREATEST_MAIN_DEFS_4_()                                                \
   NO_DISCARD greatest_err_t greatest_report_suite(void) {                      \
     if (greatest_info.output_fmt != GREATEST_OUTPUT_CLASSIC) {                 \
       return greatest_report_on_suite_post();                                  \
@@ -11155,7 +11229,7 @@ greatest_run_info greatest_info;
                                                int *out_should_run) {          \
     struct greatest_prng *p = &greatest_info.prng[0];                          \
     int match = 0;                                                             \
-    greatest_err_t rc;                                                         \
+    greatest_err_t rc = GREATEST_ERR_SUCCESS;                                  \
     if (out_should_run == NULL) {                                              \
       return GREATEST_ERR_NULL_ARG;                                            \
     }                                                                          \
@@ -11212,7 +11286,10 @@ greatest_run_info greatest_info;
     }                                                                          \
     *out_should_run = 1;                                                       \
     return GREATEST_ERR_SUCCESS;                                               \
-  }                                                                            \
+  }
+
+/** @brief Internal implementation chunk 5 for GREATEST_MAIN_DEFS. */
+#define GREATEST_MAIN_DEFS_5_()                                                \
   NO_DISCARD greatest_err_t greatest_suite_post(void) {                        \
     greatest_err_t rc = GREATEST_ERR_SUCCESS;                                  \
     if (GREATEST_GTEST_LIST() && GREATEST_LIST_ONLY()) {                       \
@@ -11230,7 +11307,7 @@ greatest_run_info greatest_info;
   NO_DISCARD greatest_err_t greatest_run_suite(greatest_suite_cb *suite_cb,    \
                                                const char *suite_name) {       \
     int greatest_should_run = 0;                                               \
-    greatest_err_t rc;                                                         \
+    greatest_err_t rc = GREATEST_ERR_SUCCESS;                                  \
     if (suite_cb == NULL) {                                                    \
       return GREATEST_ERR_NULL_ARG;                                            \
     }                                                                          \
@@ -11255,7 +11332,7 @@ greatest_run_info greatest_info;
       const void *expd, const void *got, greatest_type_info *type_info,        \
       void *udata, int *out_eq) {                                              \
     int eq = 0;                                                                \
-    greatest_err_t rc;                                                         \
+    greatest_err_t rc = GREATEST_ERR_SUCCESS;                                  \
     if (out_eq == NULL) {                                                      \
       return GREATEST_ERR_NULL_ARG;                                            \
     }                                                                          \
@@ -11338,7 +11415,10 @@ greatest_run_info greatest_info;
       return GREATEST_ERR_FAILURE;                                             \
     }                                                                          \
     return GREATEST_ERR_SUCCESS;                                               \
-  }                                                                            \
+  }
+
+/** @brief Internal implementation chunk 6 for GREATEST_MAIN_DEFS. */
+#define GREATEST_MAIN_DEFS_6_()                                                \
   NO_DISCARD static greatest_err_t greatest_parse_ulong_arg(                   \
       const char *str, unsigned long *out_val) {                               \
     unsigned long val = 0UL;                                                   \
@@ -11459,7 +11539,7 @@ greatest_run_info greatest_info;
     greatest_info.test_filter = NULL;                                          \
     greatest_info.test_exclude = NULL;                                         \
     greatest_info.exact_name_match = 0U;                                       \
-    colon = strchr(buf, ':');                                                  \
+    colon = (strchr)(buf, ':');                                                \
     if (colon != NULL) {                                                       \
       *colon = '\0';                                                           \
     }                                                                          \
@@ -11467,15 +11547,15 @@ greatest_run_info greatest_info;
       return GREATEST_ERR_SUCCESS;                                             \
     }                                                                          \
     if (buf[0] == '-') {                                                       \
-      dot = strchr(&buf[1], '.');                                              \
+      dot = (strchr)(&buf[1], '.');                                            \
       greatest_trim_stars(dot != NULL ? (dot + 1) : &buf[1], &t_part);         \
       if (t_part[0] != '\0') {                                                 \
         greatest_info.test_exclude = t_part;                                   \
       }                                                                        \
       return GREATEST_ERR_SUCCESS;                                             \
     }                                                                          \
-    has_wildcard = (strchr(buf, '*') != NULL);                                 \
-    dot = strchr(buf, '.');                                                    \
+    has_wildcard = ((strchr)(buf, '*') != NULL);                               \
+    dot = (strchr)(buf, '.');                                                  \
     if (dot != NULL) {                                                         \
       *dot = '\0';                                                             \
       greatest_trim_stars(buf, &s_part);                                       \
@@ -11496,7 +11576,10 @@ greatest_run_info greatest_info;
       greatest_info.exact_name_match = 1U;                                     \
     }                                                                          \
     return GREATEST_ERR_SUCCESS;                                               \
-  }                                                                            \
+  }
+
+/** @brief Internal implementation chunk 7 for GREATEST_MAIN_DEFS. */
+#define GREATEST_MAIN_DEFS_7_()                                                \
   NO_DISCARD static greatest_err_t greatest_apply_gtest_output(                \
       const char *spec) {                                                      \
     greatest_output_fmt_t fmt = GREATEST_OUTPUT_JUNIT;                         \
@@ -11628,7 +11711,10 @@ greatest_run_info greatest_info;
       }                                                                        \
     }                                                                          \
     return rc;                                                                 \
-  }                                                                            \
+  }
+
+/** @brief Internal implementation chunk 8 for GREATEST_MAIN_DEFS. */
+#define GREATEST_MAIN_DEFS_8_()                                                \
   static void greatest_match_kv_opt(int argc, char **argv, int *io_idx,        \
                                     const char *key, const char **out_val,     \
                                     int *out_hit) {                            \
@@ -11697,14 +11783,15 @@ greatest_run_info greatest_info;
           return rc;                                                           \
         }                                                                      \
         GREATEST_EXIT(EXIT_FAILURE);                                           \
-      }                                                                        \
-      rc = greatest_apply_gtest_output(opt_val);                               \
-      if (rc == GREATEST_ERR_BOUNDS) {                                         \
-        rc = greatest_usage(argv[0]);                                          \
-        if (rc != GREATEST_ERR_SUCCESS) {                                      \
-          return rc;                                                           \
+      } else {                                                                 \
+        rc = greatest_apply_gtest_output(opt_val);                             \
+        if (rc == GREATEST_ERR_BOUNDS) {                                       \
+          rc = greatest_usage(argv[0]);                                        \
+          if (rc != GREATEST_ERR_SUCCESS) {                                    \
+            return rc;                                                         \
+          }                                                                    \
+          GREATEST_EXIT(EXIT_FAILURE);                                         \
         }                                                                      \
-        GREATEST_EXIT(EXIT_FAILURE);                                           \
       }                                                                        \
       return rc;                                                               \
     }                                                                          \
@@ -11717,9 +11804,13 @@ greatest_run_info greatest_info;
           return rc;                                                           \
         }                                                                      \
         GREATEST_EXIT(EXIT_FAILURE);                                           \
+      } else {                                                                 \
+        bool_v = greatest_parse_bool_flag(opt_val);                            \
+        if (bool_v >= 0) {                                                     \
+          rc = greatest_set_color(bool_v);                                     \
+        }                                                                      \
       }                                                                        \
-      bool_v = greatest_parse_bool_flag(opt_val);                              \
-      return bool_v >= 0 ? greatest_set_color(bool_v) : GREATEST_ERR_SUCCESS;  \
+      return rc;                                                               \
     }                                                                          \
     greatest_match_kv_opt(argc, argv, io_idx, "--gtest_repeat", &opt_val,      \
                           &hit);                                               \
@@ -11733,8 +11824,10 @@ greatest_run_info greatest_info;
           return rc;                                                           \
         }                                                                      \
         GREATEST_EXIT(EXIT_FAILURE);                                           \
+      } else {                                                                 \
+        rc = greatest_set_repeat((unsigned int)parsed_ul);                     \
       }                                                                        \
-      return greatest_set_repeat((unsigned int)parsed_ul);                     \
+      return rc;                                                               \
     }                                                                          \
     greatest_match_kv_opt(argc, argv, io_idx, "--gtest_random_seed", &opt_val, \
                           &hit);                                               \
@@ -11746,12 +11839,17 @@ greatest_run_info greatest_info;
           return rc;                                                           \
         }                                                                      \
         GREATEST_EXIT(EXIT_FAILURE);                                           \
+      } else {                                                                 \
+        rc = greatest_set_seed(parsed_ul);                                     \
       }                                                                        \
-      return greatest_set_seed(parsed_ul);                                     \
+      return rc;                                                               \
     }                                                                          \
     *out_matched = 0;                                                          \
     return GREATEST_ERR_SUCCESS;                                               \
-  }                                                                            \
+  }
+
+/** @brief Internal implementation chunk 9 for GREATEST_MAIN_DEFS. */
+#define GREATEST_MAIN_DEFS_9_()                                                \
   NO_DISCARD greatest_err_t greatest_parse_options(int argc, char **argv) {    \
     int i = 0;                                                                 \
     greatest_err_t rc = GREATEST_ERR_SUCCESS;                                  \
@@ -11765,6 +11863,7 @@ greatest_run_info greatest_info;
       if (argv[i] != NULL && argv[i][0] == '-') {                              \
         char f = argv[i][1];                                                   \
         unsigned long parsed_ul = 0UL;                                         \
+        rc = GREATEST_ERR_SUCCESS;                                             \
         if ((f == 's' || f == 't' || f == 'x' || f == 'S' || f == 'R') &&      \
             argc <= i + 1) {                                                   \
           rc = greatest_usage(argv[0]);                                        \
@@ -11772,158 +11871,159 @@ greatest_run_info greatest_info;
             return rc;                                                         \
           }                                                                    \
           GREATEST_EXIT(EXIT_FAILURE);                                         \
-        }                                                                      \
-        rc = GREATEST_ERR_SUCCESS;                                             \
-        switch (f) {                                                           \
-        case 's':                                                              \
-          rc = greatest_set_suite_filter(argv[i + 1]);                         \
-          i++;                                                                 \
-          break;                                                               \
-        case 't':                                                              \
-          rc = greatest_set_test_filter(argv[i + 1]);                          \
-          i++;                                                                 \
-          break;                                                               \
-        case 'x':                                                              \
-          rc = greatest_set_test_exclude(argv[i + 1]);                         \
-          i++;                                                                 \
-          break;                                                               \
-        case 'S':                                                              \
-          if (greatest_parse_ulong_arg(argv[i + 1], &parsed_ul) !=             \
-              GREATEST_ERR_SUCCESS) {                                          \
-            rc = greatest_usage(argv[0]);                                      \
-            if (rc != GREATEST_ERR_SUCCESS) {                                  \
-              return rc;                                                       \
-            }                                                                  \
-            GREATEST_EXIT(EXIT_FAILURE);                                       \
-          }                                                                    \
-          rc = greatest_set_seed(parsed_ul);                                   \
-          i++;                                                                 \
-          break;                                                               \
-        case 'R':                                                              \
-          if (greatest_parse_ulong_arg(argv[i + 1], &parsed_ul) !=             \
-                  GREATEST_ERR_SUCCESS ||                                      \
-              parsed_ul == 0UL || parsed_ul > 65535UL) {                       \
-            rc = greatest_usage(argv[0]);                                      \
-            if (rc != GREATEST_ERR_SUCCESS) {                                  \
-              return rc;                                                       \
-            }                                                                  \
-            GREATEST_EXIT(EXIT_FAILURE);                                       \
-          }                                                                    \
-          rc = greatest_set_repeat((unsigned int)parsed_ul);                   \
-          i++;                                                                 \
-          break;                                                               \
-        case 'e':                                                              \
-          rc = greatest_set_exact_name_match();                                \
-          break;                                                               \
-        case 'f':                                                              \
-          rc = greatest_stop_at_first_fail();                                  \
-          break;                                                               \
-        case 'a':                                                              \
-          rc = greatest_abort_on_fail();                                       \
-          break;                                                               \
-        case 'l':                                                              \
-          rc = greatest_list_only();                                           \
-          break;                                                               \
-        case 'v':                                                              \
-          rc = greatest_set_verbosity((unsigned int)greatest_info.verbosity +  \
-                                      1U);                                     \
-          break;                                                               \
-        case 'u':                                                              \
-          rc = greatest_set_update_snapshots(1);                               \
-          break;                                                               \
-        case 'h':                                                              \
+        } else if (f == 'h') {                                                 \
           rc = greatest_usage(argv[0]);                                        \
           if (rc != GREATEST_ERR_SUCCESS) {                                    \
             return rc;                                                         \
           }                                                                    \
           GREATEST_EXIT(EXIT_SUCCESS);                                         \
-          break;                                                               \
-        default:                                                               \
-        case '-': {                                                            \
-          static const struct {                                                \
-            const char *opt;                                                   \
-            greatest_output_fmt_t fmt;                                         \
-            int has_path;                                                      \
-          } fmt_opts[21] = {                                                   \
-              {"--tap", GREATEST_OUTPUT_TAP, 0},                               \
-              {"--tap14", GREATEST_OUTPUT_TAP14, 0},                           \
-              {"--tap14-file", GREATEST_OUTPUT_TAP14, 1},                      \
-              {"--junit", GREATEST_OUTPUT_JUNIT, 0},                           \
-              {"--junit-file", GREATEST_OUTPUT_JUNIT, 1},                      \
-              {"--sonarqube", GREATEST_OUTPUT_SONARQUBE, 0},                   \
-              {"--sonarqube-file", GREATEST_OUTPUT_SONARQUBE, 1},              \
-              {"--subunit", GREATEST_OUTPUT_SUBUNIT, 0},                       \
-              {"--subunit-file", GREATEST_OUTPUT_SUBUNIT, 1},                  \
-              {"--dejagnu", GREATEST_OUTPUT_DEJAGNU, 0},                       \
-              {"--dejagnu-file", GREATEST_OUTPUT_DEJAGNU, 1},                  \
-              {"--teamcity", GREATEST_OUTPUT_TEAMCITY, 0},                     \
-              {"--github", GREATEST_OUTPUT_GITHUB, 0},                         \
-              {"--json", GREATEST_OUTPUT_JSON, 0},                             \
-              {"--json-file", GREATEST_OUTPUT_JSON, 1},                        \
-              {"--ctrf", GREATEST_OUTPUT_CTRF, 0},                             \
-              {"--ctrf-file", GREATEST_OUTPUT_CTRF, 1},                        \
-              {"--gtest-json", GREATEST_OUTPUT_GTEST_JSON, 0},                 \
-              {"--gtest-json-file", GREATEST_OUTPUT_GTEST_JSON, 1},            \
-              {"--sarif", GREATEST_OUTPUT_SARIF, 0},                           \
-              {"--sarif-file", GREATEST_OUTPUT_SARIF, 1}};                     \
-          size_t opt_idx = 0U;                                                 \
-          int matched_fmt_opt = 0;                                             \
-          if (0 == strncmp("--help", argv[i], 6)) {                            \
-            rc = greatest_usage(argv[0]);                                      \
-            if (rc != GREATEST_ERR_SUCCESS) {                                  \
-              return rc;                                                       \
+        } else {                                                               \
+          switch (f) {                                                         \
+          case 's':                                                            \
+            rc = greatest_set_suite_filter(argv[i + 1]);                       \
+            i++;                                                               \
+            break;                                                             \
+          case 't':                                                            \
+            rc = greatest_set_test_filter(argv[i + 1]);                        \
+            i++;                                                               \
+            break;                                                             \
+          case 'x':                                                            \
+            rc = greatest_set_test_exclude(argv[i + 1]);                       \
+            i++;                                                               \
+            break;                                                             \
+          case 'S':                                                            \
+            if (greatest_parse_ulong_arg(argv[i + 1], &parsed_ul) !=           \
+                GREATEST_ERR_SUCCESS) {                                        \
+              rc = greatest_usage(argv[0]);                                    \
+              if (rc != GREATEST_ERR_SUCCESS) {                                \
+                return rc;                                                     \
+              }                                                                \
+              GREATEST_EXIT(EXIT_FAILURE);                                     \
+            } else {                                                           \
+              rc = greatest_set_seed(parsed_ul);                               \
+              i++;                                                             \
             }                                                                  \
-            GREATEST_EXIT(EXIT_SUCCESS);                                       \
-          } else if (0 == strcmp("--update-snapshots", argv[i])) {             \
+            break;                                                             \
+          case 'R':                                                            \
+            if (greatest_parse_ulong_arg(argv[i + 1], &parsed_ul) !=           \
+                    GREATEST_ERR_SUCCESS ||                                    \
+                parsed_ul == 0UL || parsed_ul > 65535UL) {                     \
+              rc = greatest_usage(argv[0]);                                    \
+              if (rc != GREATEST_ERR_SUCCESS) {                                \
+                return rc;                                                     \
+              }                                                                \
+              GREATEST_EXIT(EXIT_FAILURE);                                     \
+            } else {                                                           \
+              rc = greatest_set_repeat((unsigned int)parsed_ul);               \
+              i++;                                                             \
+            }                                                                  \
+            break;                                                             \
+          case 'e':                                                            \
+            rc = greatest_set_exact_name_match();                              \
+            break;                                                             \
+          case 'f':                                                            \
+            rc = greatest_stop_at_first_fail();                                \
+            break;                                                             \
+          case 'a':                                                            \
+            rc = greatest_abort_on_fail();                                     \
+            break;                                                             \
+          case 'l':                                                            \
+            rc = greatest_list_only();                                         \
+            break;                                                             \
+          case 'v':                                                            \
+            rc = greatest_set_verbosity(                                       \
+                (unsigned int)greatest_info.verbosity + 1U);                   \
+            break;                                                             \
+          case 'u':                                                            \
             rc = greatest_set_update_snapshots(1);                             \
             break;                                                             \
-          } else if (0 == strcmp("--color", argv[i])) {                        \
-            rc = greatest_set_color(1);                                        \
-            break;                                                             \
-          } else if (0 == strcmp("--ctest-dart", argv[i])) {                   \
-            rc = greatest_set_ctest_dart(1);                                   \
-            break;                                                             \
-          } else if (0 == strcmp("--", argv[i])) {                             \
-            return GREATEST_ERR_SUCCESS;                                       \
-          } else if (0 == strncmp("--gtest_", argv[i], 8)) {                   \
-            rc = greatest_parse_gtest_opt(argc, argv, &i, &matched_fmt_opt);   \
-            if (matched_fmt_opt) {                                             \
-              break;                                                           \
-            }                                                                  \
-          }                                                                    \
-          for (opt_idx = 0U; opt_idx < 21U; opt_idx++) {                       \
-            if (0 == strcmp(fmt_opts[opt_idx].opt, argv[i])) {                 \
-              matched_fmt_opt = 1;                                             \
-              if (fmt_opts[opt_idx].has_path != 0) {                           \
-                if (argc <= i + 1) {                                           \
-                  rc = greatest_usage(argv[0]);                                \
-                  if (rc != GREATEST_ERR_SUCCESS) {                            \
-                    return rc;                                                 \
-                  }                                                            \
-                  GREATEST_EXIT(EXIT_FAILURE);                                 \
-                }                                                              \
-                rc = greatest_open_report_file(argv[i + 1],                    \
-                                               fmt_opts[opt_idx].fmt);         \
-                i++;                                                           \
-              } else {                                                         \
-                rc = greatest_set_output_format(fmt_opts[opt_idx].fmt);        \
+          default:                                                             \
+          case '-': {                                                          \
+            static const struct {                                              \
+              const char *opt;                                                 \
+              greatest_output_fmt_t fmt;                                       \
+              int has_path;                                                    \
+            } fmt_opts[21] = {                                                 \
+                {"--tap", GREATEST_OUTPUT_TAP, 0},                             \
+                {"--tap14", GREATEST_OUTPUT_TAP14, 0},                         \
+                {"--tap14-file", GREATEST_OUTPUT_TAP14, 1},                    \
+                {"--junit", GREATEST_OUTPUT_JUNIT, 0},                         \
+                {"--junit-file", GREATEST_OUTPUT_JUNIT, 1},                    \
+                {"--sonarqube", GREATEST_OUTPUT_SONARQUBE, 0},                 \
+                {"--sonarqube-file", GREATEST_OUTPUT_SONARQUBE, 1},            \
+                {"--subunit", GREATEST_OUTPUT_SUBUNIT, 0},                     \
+                {"--subunit-file", GREATEST_OUTPUT_SUBUNIT, 1},                \
+                {"--dejagnu", GREATEST_OUTPUT_DEJAGNU, 0},                     \
+                {"--dejagnu-file", GREATEST_OUTPUT_DEJAGNU, 1},                \
+                {"--teamcity", GREATEST_OUTPUT_TEAMCITY, 0},                   \
+                {"--github", GREATEST_OUTPUT_GITHUB, 0},                       \
+                {"--json", GREATEST_OUTPUT_JSON, 0},                           \
+                {"--json-file", GREATEST_OUTPUT_JSON, 1},                      \
+                {"--ctrf", GREATEST_OUTPUT_CTRF, 0},                           \
+                {"--ctrf-file", GREATEST_OUTPUT_CTRF, 1},                      \
+                {"--gtest-json", GREATEST_OUTPUT_GTEST_JSON, 0},               \
+                {"--gtest-json-file", GREATEST_OUTPUT_GTEST_JSON, 1},          \
+                {"--sarif", GREATEST_OUTPUT_SARIF, 0},                         \
+                {"--sarif-file", GREATEST_OUTPUT_SARIF, 1}};                   \
+            size_t opt_idx = 0U;                                               \
+            int matched_fmt_opt = 0;                                           \
+            if (0 == strncmp("--help", argv[i], 6)) {                          \
+              rc = greatest_usage(argv[0]);                                    \
+              if (rc != GREATEST_ERR_SUCCESS) {                                \
+                return rc;                                                     \
               }                                                                \
-              break;                                                           \
+              GREATEST_EXIT(EXIT_SUCCESS);                                     \
+            } else if (0 == strcmp("--update-snapshots", argv[i])) {           \
+              rc = greatest_set_update_snapshots(1);                           \
+            } else if (0 == strcmp("--color", argv[i])) {                      \
+              rc = greatest_set_color(1);                                      \
+            } else if (0 == strcmp("--ctest-dart", argv[i])) {                 \
+              rc = greatest_set_ctest_dart(1);                                 \
+            } else if (0 == strcmp("--", argv[i])) {                           \
+              return GREATEST_ERR_SUCCESS;                                     \
+            } else {                                                           \
+              if (0 == strncmp("--gtest_", argv[i], 8)) {                      \
+                rc = greatest_parse_gtest_opt(argc, argv, &i,                  \
+                                              &matched_fmt_opt);               \
+              }                                                                \
+              if (!matched_fmt_opt) {                                          \
+                for (opt_idx = 0U; opt_idx < 21U; opt_idx++) {                 \
+                  if (0 == strcmp(fmt_opts[opt_idx].opt, argv[i])) {           \
+                    matched_fmt_opt = 1;                                       \
+                    if (fmt_opts[opt_idx].has_path != 0) {                     \
+                      if (argc <= i + 1) {                                     \
+                        rc = greatest_usage(argv[0]);                          \
+                        if (rc != GREATEST_ERR_SUCCESS) {                      \
+                          return rc;                                           \
+                        }                                                      \
+                        GREATEST_EXIT(EXIT_FAILURE);                           \
+                      } else {                                                 \
+                        rc = greatest_open_report_file(argv[i + 1],            \
+                                                       fmt_opts[opt_idx].fmt); \
+                        i++;                                                   \
+                      }                                                        \
+                    } else {                                                   \
+                      rc = greatest_set_output_format(fmt_opts[opt_idx].fmt);  \
+                    }                                                          \
+                    break;                                                     \
+                  }                                                            \
+                }                                                              \
+              }                                                                \
+              if (!matched_fmt_opt) {                                          \
+                if (GREATEST_FPRINTF(GREATEST_STDOUT,                          \
+                                     "Unknown argument '%s'\n",                \
+                                     argv[i]) < 0) {                           \
+                  return GREATEST_ERR_FAILURE;                                 \
+                }                                                              \
+                rc = greatest_usage(argv[0]);                                  \
+                if (rc != GREATEST_ERR_SUCCESS) {                              \
+                  return rc;                                                   \
+                }                                                              \
+                GREATEST_EXIT(EXIT_FAILURE);                                   \
+              }                                                                \
             }                                                                  \
           }                                                                    \
-          if (matched_fmt_opt) {                                               \
-            break;                                                             \
           }                                                                    \
-          if (GREATEST_FPRINTF(GREATEST_STDOUT, "Unknown argument '%s'\n",     \
-                               argv[i]) < 0) {                                 \
-            return GREATEST_ERR_FAILURE;                                       \
-          }                                                                    \
-          rc = greatest_usage(argv[0]);                                        \
-          if (rc != GREATEST_ERR_SUCCESS) {                                    \
-            return rc;                                                         \
-          }                                                                    \
-          GREATEST_EXIT(EXIT_FAILURE);                                         \
-        }                                                                      \
         }                                                                      \
         if (rc != GREATEST_ERR_SUCCESS) {                                      \
           return rc;                                                           \
@@ -11931,7 +12031,10 @@ greatest_run_info greatest_info;
       }                                                                        \
     }                                                                          \
     return GREATEST_ERR_SUCCESS;                                               \
-  }                                                                            \
+  }
+
+/** @brief Internal implementation chunk 10 for GREATEST_MAIN_DEFS. */
+#define GREATEST_MAIN_DEFS_10_()                                               \
   NO_DISCARD greatest_err_t greatest_all_passed(int *out_passed) {             \
     if (out_passed == NULL) {                                                  \
       return GREATEST_ERR_NULL_ARG;                                            \
@@ -12025,7 +12128,10 @@ greatest_run_info greatest_info;
     greatest_info.teardown = cb;                                               \
     greatest_info.teardown_udata = udata;                                      \
     return GREATEST_ERR_SUCCESS;                                               \
-  }                                                                            \
+  }
+
+/** @brief Internal implementation chunk 11 for GREATEST_MAIN_DEFS. */
+#define GREATEST_MAIN_DEFS_11_()                                               \
   NO_DISCARD greatest_err_t greatest_prng_init_first_pass(int id) {            \
     if (id < 0 || id > 1) {                                                    \
       return GREATEST_ERR_FAILURE;                                             \
@@ -12091,7 +12197,7 @@ greatest_run_info greatest_info;
     return GREATEST_ERR_SUCCESS;                                               \
   }                                                                            \
   NO_DISCARD greatest_err_t greatest_print_report(void) {                      \
-    greatest_err_t rc;                                                         \
+    greatest_err_t rc = GREATEST_ERR_SUCCESS;                                  \
     if (!GREATEST_LIST_ONLY()) {                                               \
       if (greatest_info.output_fmt != GREATEST_OUTPUT_CLASSIC &&               \
           greatest_info.report_suite_open != 0U) {                             \
@@ -12134,7 +12240,10 @@ greatest_run_info greatest_info;
       }                                                                        \
     }                                                                          \
     return GREATEST_ERR_SUCCESS;                                               \
-  }                                                                            \
+  }
+
+/** @brief Internal implementation chunk 12 for GREATEST_MAIN_DEFS. */
+#define GREATEST_MAIN_DEFS_12_()                                               \
   NO_DISCARD greatest_err_t greatest_alloc_run_info(                           \
       greatest_run_info **out_info) {                                          \
     greatest_run_info *info = NULL;                                            \
@@ -12236,7 +12345,10 @@ greatest_run_info greatest_info;
       greatest_info.trace_overflow++;                                          \
     }                                                                          \
     return GREATEST_ERR_SUCCESS;                                               \
-  }                                                                            \
+  }
+
+/** @brief Internal implementation chunk 13 for GREATEST_MAIN_DEFS. */
+#define GREATEST_MAIN_DEFS_13_()                                               \
   NO_DISCARD greatest_err_t greatest_trace_pop(void) {                         \
     if (greatest_info.trace_overflow > 0U) {                                   \
       greatest_info.trace_overflow--;                                          \
@@ -12345,7 +12457,10 @@ greatest_run_info greatest_info;
     }                                                                          \
     *out_ptr = raw;                                                            \
     return GREATEST_ERR_SUCCESS;                                               \
-  }                                                                            \
+  }
+
+/** @brief Internal implementation chunk 14 for GREATEST_MAIN_DEFS. */
+#define GREATEST_MAIN_DEFS_14_()                                               \
   NO_DISCARD static greatest_err_t greatest_oom_calloc_ctx(                    \
       greatest_oom_info_t *oom, size_t nmemb, size_t size, const char *file,   \
       unsigned int line, void **out_ptr) {                                     \
@@ -12452,7 +12567,10 @@ greatest_run_info greatest_info;
     oom->last_invalid_free_file = file;                                        \
     oom->last_invalid_free_line = line;                                        \
     return GREATEST_ERR_DOUBLE_FREE;                                           \
-  }                                                                            \
+  }
+
+/** @brief Internal implementation chunk 15 for GREATEST_MAIN_DEFS. */
+#define GREATEST_MAIN_DEFS_15_()                                               \
   NO_DISCARD static greatest_err_t greatest_oom_vtable_alloc(                  \
       size_t size, void *udata, void **out_ptr) {                              \
     greatest_run_info *info =                                                  \
@@ -12521,7 +12639,10 @@ greatest_run_info greatest_info;
       void **out_ptr) {                                                        \
     return greatest_oom_realloc_ctx(&greatest_info.oom, ptr, size, file, line, \
                                     out_ptr);                                  \
-  }                                                                            \
+  }
+
+/** @brief Internal implementation chunk 16 for GREATEST_MAIN_DEFS. */
+#define GREATEST_MAIN_DEFS_16_()                                               \
   NO_DISCARD greatest_err_t greatest_oom_free(void *ptr, const char *file,     \
                                               unsigned int line) {             \
     return greatest_oom_free_ctx(&greatest_info.oom, ptr, file, line);         \
@@ -12638,7 +12759,10 @@ greatest_run_info greatest_info;
     }                                                                          \
     memset(&greatest_info.oom, 0, sizeof(greatest_info.oom));                  \
     return GREATEST_ERR_SUCCESS;                                               \
-  }                                                                            \
+  }
+
+/** @brief Internal implementation chunk 17 for GREATEST_MAIN_DEFS. */
+#define GREATEST_MAIN_DEFS_17_()                                               \
   static void greatest_math_ieee_unpack(                                       \
       GREATEST_FLOAT val, int *out_is_max_exp, int *out_has_mant) {            \
     const GREATEST_FLOAT one = (GREATEST_FLOAT)1.0;                            \
@@ -12750,7 +12874,10 @@ greatest_run_info greatest_info;
       return GREATEST_ERR_FAILURE;                                             \
     }                                                                          \
     return GREATEST_ERR_SUCCESS;                                               \
-  }                                                                            \
+  }
+
+/** @brief Internal implementation chunk 18 for GREATEST_MAIN_DEFS. */
+#define GREATEST_MAIN_DEFS_18_()                                               \
   NO_DISCARD static greatest_err_t greatest_print_text_line(                   \
       const char *line_ptr) {                                                  \
     size_t i = 0U;                                                             \
@@ -12873,7 +13000,10 @@ greatest_run_info greatest_info;
     }                                                                          \
     return greatest_do_assert_span_eq(exp_s, strlen(exp_s), got_s,             \
                                       strlen(got_s), 1, out_eq);               \
-  }                                                                            \
+  }
+
+/** @brief Internal implementation chunk 19 for GREATEST_MAIN_DEFS. */
+#define GREATEST_MAIN_DEFS_19_()                                               \
   NO_DISCARD greatest_err_t greatest_do_assert_str_rel(                        \
       const char *haystack, const char *needle, greatest_str_rel_mode_t mode,  \
       int *out_eq) {                                                           \
@@ -12896,7 +13026,7 @@ greatest_run_info greatest_info;
       size_t h_len = strlen(haystack);                                         \
       size_t n_len = strlen(needle);                                           \
       if (mode == GREATEST_STR_REL_CONTAINS) {                                 \
-        eq = (strstr(haystack, needle) != NULL);                               \
+        eq = ((strstr)(haystack, needle) != NULL);                             \
       } else if (mode == GREATEST_STR_REL_PREFIX) {                            \
         eq = (n_len <= h_len && memcmp(haystack, needle, n_len) == 0);         \
       } else {                                                                 \
@@ -13005,7 +13135,10 @@ greatest_run_info greatest_info;
       return GREATEST_ERR_FAILURE;                                             \
     }                                                                          \
     return GREATEST_ERR_SUCCESS;                                               \
-  }                                                                            \
+  }
+
+/** @brief Internal implementation chunk 20 for GREATEST_MAIN_DEFS. */
+#define GREATEST_MAIN_DEFS_20_()                                               \
   NO_DISCARD greatest_err_t greatest_do_snapshot(                              \
       const char *path, const void *data, size_t len, int is_text,             \
       int *out_match) {                                                        \
@@ -13118,7 +13251,10 @@ greatest_run_info greatest_info;
     }                                                                          \
     *out_match = 1;                                                            \
     return GREATEST_ERR_SUCCESS;                                               \
-  }                                                                            \
+  }
+
+/** @brief Internal implementation chunk 21 for GREATEST_MAIN_DEFS. */
+#define GREATEST_MAIN_DEFS_21_()                                               \
   NO_DISCARD greatest_err_t greatest_do_assert_pixels_near(                    \
       const greatest_image_view_t *exp_img,                                    \
       const greatest_image_view_t *got_img, unsigned char max_channel_delta,   \
@@ -13237,7 +13373,10 @@ greatest_run_info greatest_info;
       }                                                                        \
     }                                                                          \
     return GREATEST_ERR_SUCCESS;                                               \
-  }                                                                            \
+  }
+
+/** @brief Internal implementation chunk 22 for GREATEST_MAIN_DEFS. */
+#define GREATEST_MAIN_DEFS_22_()                                               \
   NO_DISCARD greatest_err_t greatest_vclock_init(greatest_vclock_t *clk,       \
                                                  unsigned long start_sec,      \
                                                  unsigned long start_nsec) {   \
@@ -13331,7 +13470,10 @@ greatest_run_info greatest_info;
     st->tx_cap = tx_cap;                                                       \
     st->fault_err = GREATEST_ERR_IO;                                           \
     return GREATEST_ERR_SUCCESS;                                               \
-  }                                                                            \
+  }
+
+/** @brief Internal implementation chunk 23 for GREATEST_MAIN_DEFS. */
+#define GREATEST_MAIN_DEFS_23_()                                               \
   NO_DISCARD greatest_err_t greatest_mock_stream_set_chunking(                 \
       greatest_mock_stream_t *st, size_t max_read_chunk,                       \
       size_t max_write_chunk) {                                                \
@@ -13428,7 +13570,10 @@ greatest_run_info greatest_info;
   }                                                                            \
   NO_DISCARD greatest_err_t greatest_spy_clear(greatest_spy_t *spy) {          \
     return greatest_spy_init(spy);                                             \
-  }                                                                            \
+  }
+
+/** @brief Internal implementation chunk 24 for GREATEST_MAIN_DEFS. */
+#define GREATEST_MAIN_DEFS_24_()                                               \
   NO_DISCARD greatest_err_t greatest_spy_record(greatest_spy_t *spy,           \
                                                 const char *event_name) {      \
     if (spy == NULL || event_name == NULL) {                                   \
@@ -13553,7 +13698,10 @@ greatest_run_info greatest_info;
     }                                                                          \
     *out_eq = eq;                                                              \
     return GREATEST_ERR_SUCCESS;                                               \
-  }                                                                            \
+  }
+
+/** @brief Internal implementation chunk 25 for GREATEST_MAIN_DEFS. */
+#define GREATEST_MAIN_DEFS_25_()                                               \
   enum greatest_rpt_tok_mode {                                                 \
     GREATEST_RPT_RAW = 0,                                                      \
     GREATEST_RPT_XML = 1,                                                      \
@@ -13688,7 +13836,10 @@ greatest_run_info greatest_info;
       }                                                                        \
     }                                                                          \
     return GREATEST_ERR_SUCCESS;                                               \
-  }                                                                            \
+  }
+
+/** @brief Internal implementation chunk 26 for GREATEST_MAIN_DEFS. */
+#define GREATEST_MAIN_DEFS_26_()                                               \
   NO_DISCARD static greatest_err_t greatest_report_emit_gh_str(                \
       FILE *out, const char *str, int is_prop) {                               \
     size_t i = 0U;                                                             \
@@ -13796,7 +13947,10 @@ greatest_run_info greatest_info;
     }                                                                          \
     greatest_info.report_header_emitted = 1U;                                  \
     return GREATEST_ERR_SUCCESS;                                               \
-  }                                                                            \
+  }
+
+/** @brief Internal implementation chunk 27 for GREATEST_MAIN_DEFS. */
+#define GREATEST_MAIN_DEFS_27_()                                               \
   NO_DISCARD static greatest_err_t greatest_report_emit_text_or_xml_test(      \
       FILE *out, const char *s_name, const char *msg_s, const char *file_s,    \
       const char *test_num_str, const char *line_str, int effective_res) {     \
@@ -13918,7 +14072,10 @@ greatest_run_info greatest_info;
       pr_rc = GREATEST_FPRINTF(out, "PASS: %s/%s\n", s_name, g->name_buf);     \
     }                                                                          \
     return pr_rc < 0 ? GREATEST_ERR_FAILURE : GREATEST_ERR_SUCCESS;            \
-  }                                                                            \
+  }
+
+/** @brief Internal implementation chunk 28 for GREATEST_MAIN_DEFS. */
+#define GREATEST_MAIN_DEFS_28_()                                               \
   static greatest_run_info greatest_root_context_slot;                         \
   static greatest_run_info *greatest_active_context_slot = NULL;               \
   static volatile long greatest_runner_lock = 0L;                              \
@@ -14156,7 +14313,10 @@ greatest_run_info greatest_info;
       g->json_emitted_tests++;                                                 \
       return greatest_report_emit_parts(out, parts, modes, n);                 \
     }                                                                          \
-  }                                                                            \
+  }
+
+/** @brief Internal implementation chunk 29 for GREATEST_MAIN_DEFS. */
+#define GREATEST_MAIN_DEFS_29_()                                               \
   NO_DISCARD static greatest_err_t greatest_report_on_suite_pre(               \
       const char *suite_name) {                                                \
     FILE *out = greatest_math_report_stream();                                 \
@@ -14272,7 +14432,10 @@ greatest_run_info greatest_info;
     }                                                                          \
     return greatest_report_emit_json_or_ci_test(                               \
         out, s_name, msg_s, file_s, line_str, sarif_line_str, effective_res);  \
-  }                                                                            \
+  }
+
+/** @brief Internal implementation chunk 30 for GREATEST_MAIN_DEFS. */
+#define GREATEST_MAIN_DEFS_30_()                                               \
   NO_DISCARD static greatest_err_t greatest_report_on_suite_post(void) {       \
     struct greatest_run_info *g = &greatest_info;                              \
     FILE *out = greatest_math_report_stream();                                 \
@@ -14394,7 +14557,10 @@ greatest_run_info greatest_info;
       }                                                                        \
     }                                                                          \
     return GREATEST_ERR_SUCCESS;                                               \
-  }                                                                            \
+  }
+
+/** @brief Internal implementation chunk 31 for GREATEST_MAIN_DEFS. */
+#define GREATEST_MAIN_DEFS_31_()                                               \
   NO_DISCARD greatest_err_t greatest_set_output_format(                        \
       greatest_output_fmt_t fmt) {                                             \
     if ((int)fmt < (int)GREATEST_OUTPUT_CLASSIC ||                             \
@@ -14444,6 +14610,9 @@ greatest_run_info greatest_info;
     greatest_info.owns_report_out = 1U;                                        \
     return GREATEST_ERR_SUCCESS;                                               \
   }                                                                            \
+  NO_DISCARD greatest_err_t greatest_close_report_file(void) {                 \
+    return greatest_set_report_stream(NULL);                                   \
+  }                                                                            \
   NO_DISCARD greatest_err_t greatest_set_color(int enable) {                   \
     if (enable != 0) {                                                         \
       greatest_info.flags =                                                    \
@@ -14492,7 +14661,10 @@ greatest_run_info greatest_info;
       return GREATEST_ERR_FAILURE;                                             \
     }                                                                          \
     return GREATEST_ERR_SUCCESS;                                               \
-  }                                                                            \
+  }
+
+/** @brief Internal implementation chunk 32 for GREATEST_MAIN_DEFS. */
+#define GREATEST_MAIN_DEFS_32_()                                               \
   NO_DISCARD greatest_err_t greatest_emit_dart_float(const char *name,         \
                                                      GREATEST_FLOAT value) {   \
     FILE *out = greatest_math_report_stream();                                 \
@@ -14606,7 +14778,10 @@ greatest_run_info greatest_info;
     greatest_active_context_slot = next_info;                                  \
     *out_prev = prev;                                                          \
     return GREATEST_ERR_SUCCESS;                                               \
-  }                                                                            \
+  }
+
+/** @brief Internal implementation chunk 33 for GREATEST_MAIN_DEFS. */
+#define GREATEST_MAIN_DEFS_33_()                                               \
   NO_DISCARD greatest_err_t greatest_lock_acquire(void) {                      \
     unsigned long spins = 0UL;                                                 \
     for (spins = 0UL; spins < (unsigned long)GREATEST_LOCK_MAX_SPINS;          \
@@ -14637,10 +14812,46 @@ greatest_run_info greatest_info;
   };                                                                           \
   greatest_run_info greatest_info
 
+/** @brief Include greatest runner definitions in the main test file. */
+#define GREATEST_MAIN_DEFS()                                                   \
+  GREATEST_MAIN_DEFS_1_()                                                      \
+  GREATEST_MAIN_DEFS_2_()                                                      \
+  GREATEST_MAIN_DEFS_3_()                                                      \
+  GREATEST_MAIN_DEFS_4_()                                                      \
+  GREATEST_MAIN_DEFS_5_()                                                      \
+  GREATEST_MAIN_DEFS_6_()                                                      \
+  GREATEST_MAIN_DEFS_7_()                                                      \
+  GREATEST_MAIN_DEFS_8_()                                                      \
+  GREATEST_MAIN_DEFS_9_()                                                      \
+  GREATEST_MAIN_DEFS_10_()                                                     \
+  GREATEST_MAIN_DEFS_11_()                                                     \
+  GREATEST_MAIN_DEFS_12_()                                                     \
+  GREATEST_MAIN_DEFS_13_()                                                     \
+  GREATEST_MAIN_DEFS_14_()                                                     \
+  GREATEST_MAIN_DEFS_15_()                                                     \
+  GREATEST_MAIN_DEFS_16_()                                                     \
+  GREATEST_MAIN_DEFS_17_()                                                     \
+  GREATEST_MAIN_DEFS_18_()                                                     \
+  GREATEST_MAIN_DEFS_19_()                                                     \
+  GREATEST_MAIN_DEFS_20_()                                                     \
+  GREATEST_MAIN_DEFS_21_()                                                     \
+  GREATEST_MAIN_DEFS_22_()                                                     \
+  GREATEST_MAIN_DEFS_23_()                                                     \
+  GREATEST_MAIN_DEFS_24_()                                                     \
+  GREATEST_MAIN_DEFS_25_()                                                     \
+  GREATEST_MAIN_DEFS_26_()                                                     \
+  GREATEST_MAIN_DEFS_27_()                                                     \
+  GREATEST_MAIN_DEFS_28_()                                                     \
+  GREATEST_MAIN_DEFS_29_()                                                     \
+  GREATEST_MAIN_DEFS_30_()                                                     \
+  GREATEST_MAIN_DEFS_31_()                                                     \
+  GREATEST_MAIN_DEFS_32_()                                                     \
+  GREATEST_MAIN_DEFS_33_()
+
 #endif /* GREATEST_IMPLEMENTATION */
 
-#if defined(_MSC_VER) && _MSC_VER >= 1400 && defined(_DEBUG) && !defined(_DLL)
-/** @brief Disable modal CRT assertion/error dialogs in debug static CRT builds.
+#if defined(_MSC_VER) && _MSC_VER >= 1400 && defined(_DEBUG)
+/** @brief Disable modal CRT assertion/error dialogs in debug MSVC CRT builds.
  */
 #define GREATEST_DISABLE_CRT_DIALOGS()                                         \
   do {                                                                         \
@@ -14649,7 +14860,7 @@ greatest_run_info greatest_info;
     _CrtSetReportMode(_CRT_WARN, 0);                                           \
   } while (GREATEST_WHILE_0)
 #else
-/** @brief No-op CRT dialog macro when not using debug static MSVC CRT. */
+/** @brief No-op CRT dialog macro when not using debug MSVC CRT. */
 #define GREATEST_DISABLE_CRT_DIALOGS()                                         \
   do {                                                                         \
   } while (GREATEST_WHILE_0)
@@ -14658,7 +14869,7 @@ greatest_run_info greatest_info;
 /** @brief Handle command-line arguments, etc. */
 #define GREATEST_MAIN_BEGIN()                                                  \
   do {                                                                         \
-    greatest_err_t greatest_opt_rc;                                            \
+    greatest_err_t greatest_opt_rc = GREATEST_ERR_SUCCESS;                     \
     GREATEST_DISABLE_CRT_DIALOGS();                                            \
     GREATEST_INIT();                                                           \
     greatest_opt_rc = greatest_apply_env();                                    \

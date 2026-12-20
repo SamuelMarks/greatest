@@ -3,29 +3,16 @@
  * @brief Example demonstrating pseudo-random shuffling of suites and tests.
  */
 
-#if !defined(_WIN32) && !defined(_MSC_VER) && !defined(__APPLE__) &&           \
-    !defined(__WATCOMC__) && !defined(__DOS__) && !defined(MSDOS)
-#ifndef _DEFAULT_SOURCE
-/** @brief Enable POSIX gettimeofday declarations on Linux glibc. */
-#define _DEFAULT_SOURCE 1
-#endif
-#endif
-
 /* clang-format off */
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-
-#if !defined(_MSC_VER) && !defined(__MINGW32__) && !defined(__WATCOMC__) &&    \
-    !defined(__DOS__) && !defined(MSDOS) && !defined(_WIN32)
-#include <sys/time.h>
-#endif
 #include "greatest.h"
 /* clang-format on */
 
-#if defined(__DOS__) || defined(MSDOS)
+#if GREATEST_IS_MSDOS
 /** @brief Number of shuffled tests per batch on 16-bit/32-bit DOS targets. */
 #define TEST_COUNT 32
 #else
@@ -90,7 +77,7 @@ static int print_flag = 0;
  */
 TEST test_print_check_runs_and_pass(unsigned int id) {
   int already_ran = 0;
-  greatest_err_t rc;
+  greatest_err_t rc = GREATEST_ERR_SUCCESS;
   if (print_flag) {
     GREATEST_PRINTF("running test " GREATEST_UINT_FMT "\n", id);
   }
@@ -113,16 +100,14 @@ TEST test_print_check_runs_and_pass(unsigned int id) {
  */
 TEST just_fail(void) { FAIL(); }
 
-#if defined(_MSC_VER) || defined(__MINGW32__) || defined(__WATCOMC__) ||       \
-    defined(__DOS__) || defined(MSDOS) || defined(_WIN32)
 /**
  * @brief Generate a time-derived seed using ANSI C89 time() and clock().
  * @param out_seed Output pointer receiving the generated seed.
  * @return GREATEST_ERR_SUCCESS on success, or GREATEST_ERR_NULL_ARG if NULL.
  */
 static greatest_err_t seed_of_time(unsigned int *out_seed) {
-  static unsigned int counter = 1;
-  unsigned int t = 0;
+  static unsigned int counter = 1U;
+  unsigned int t = 0U;
   if (out_seed == NULL) {
     return GREATEST_ERR_NULL_ARG;
   }
@@ -130,25 +115,6 @@ static greatest_err_t seed_of_time(unsigned int *out_seed) {
   *out_seed = t * counter++;
   return GREATEST_ERR_SUCCESS;
 }
-#else
-/**
- * @brief Generate a time-derived seed using POSIX gettimeofday().
- * @param out_seed Output pointer receiving the generated seed.
- * @return GREATEST_ERR_SUCCESS on success, or GREATEST_ERR_FAILURE on error.
- */
-static greatest_err_t seed_of_time(unsigned int *out_seed) {
-  static unsigned int counter = 1;
-  struct timeval tv;
-  if (out_seed == NULL) {
-    return GREATEST_ERR_NULL_ARG;
-  }
-  if (0 != gettimeofday(&tv, NULL)) {
-    return GREATEST_ERR_FAILURE;
-  }
-  *out_seed = (unsigned int)(~(tv.tv_sec ^ tv.tv_usec) * counter++);
-  return GREATEST_ERR_SUCCESS;
-}
-#endif
 
 /** @brief Scratch buffer holding formatted numeric test suffixes. */
 static char suffix_buf[16];
@@ -160,21 +126,11 @@ static char suffix_buf[16];
  */
 static greatest_err_t set_suffix(unsigned int i) {
   if (i > 0U) {
-    int fmt_rc;
-    greatest_err_t rc;
-#if defined(_MSC_VER)
-    fmt_rc = sprintf_s(suffix_buf, sizeof(suffix_buf), GREATEST_ULONG_FMT,
-                       (unsigned long)i);
-#else
-    fmt_rc = sprintf(suffix_buf, GREATEST_ULONG_FMT, (unsigned long)i);
-#endif
-    if (fmt_rc < 0) {
+    GREATEST_FMT_UINT_BUF(suffix_buf, sizeof(suffix_buf), i);
+    if (suffix_buf[0] == '\0') {
       return GREATEST_ERR_FAILURE;
     }
-    rc = greatest_set_test_suffix(suffix_buf);
-    if (rc != GREATEST_ERR_SUCCESS) {
-      return rc;
-    }
+    return greatest_set_test_suffix(suffix_buf);
   }
   return GREATEST_ERR_SUCCESS;
 }
@@ -195,7 +151,7 @@ static greatest_err_t set_suffix(unsigned int i) {
 /** @brief Suite exercising small and large shuffled test counts. */
 SUITE(suite1) {
   const unsigned int limit = TEST_COUNT;
-  volatile unsigned int count;
+  volatile unsigned int count = 0U;
   const unsigned int small_test_count = 11U;
   volatile unsigned int i = 0U;
 
@@ -303,7 +259,7 @@ SUITE(suite_shuffle_pass_and_failure) {
   SHUFFLE_TESTS(
       (unsigned int)((unsigned long)time(NULL) ^ (unsigned long)clock()) * 31U,
       {
-        unsigned int idx;
+        unsigned int idx = 0U;
         for (idx = 1U; idx <= 5U; idx++) {
           SUITE_TRY(set_suffix(idx));
           RUN_TEST1(just_print_and_pass, idx);
@@ -322,8 +278,8 @@ GREATEST_MAIN_DEFS();
  * @return Non-zero exit status due to intentional failure suites.
  */
 int main(int argc, char **argv) {
-  unsigned int suite_seed = 0;
-  greatest_err_t rc;
+  unsigned int suite_seed = 0U;
+  greatest_err_t rc = GREATEST_ERR_SUCCESS;
   GREATEST_MAIN_BEGIN();
 
   assert(sizeof(greatest_info.prng[0].state) >= 4);

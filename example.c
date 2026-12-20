@@ -319,6 +319,8 @@ ENUM_STR_CB(foo_str, v) {
     return "FOO_2";
   case FOO_3:
     return "FOO_3";
+  default:
+    break;
   }
   return "unknown";
 }
@@ -373,11 +375,11 @@ static unsigned long calc_fibonacci(unsigned char x) {
  * @return greatest_test_res status.
  */
 TEST extra_slow_test(void) {
-  unsigned char i;
-#if defined(__DOS__) || defined(MSDOS)
-  unsigned char limit = 15;
+  unsigned char i = 0U;
+#if GREATEST_IS_MSDOS
+  unsigned char limit = 15U;
 #else
-  unsigned char limit = 36;
+  unsigned char limit = 36U;
 #endif
   GREATEST_PRINTF(
       "\nThis test can be skipped with a negative test filter...\n");
@@ -494,7 +496,7 @@ TEARDOWN_CB_ARG(trace_teardown, arg) {
 /** @brief Primary example test suite. */
 SUITE(suite) {
   volatile int i = 0;
-#if defined(__DOS__) || defined(MSDOS)
+#if GREATEST_IS_MSDOS
   const int rand_iters = 20;
 #else
   const int rand_iters = 200;

@@ -696,7 +696,7 @@ extern "C" {
  */
 #define GREATEST_EXPECT_MEM_EQm(MSG, EXP, GOT, SIZE)                           \
   do {                                                                         \
-    greatest_memory_cmp_env greatest_exp_env;                                  \
+    greatest_memory_cmp_env greatest_exp_env = {NULL, NULL, 0U};               \
     greatest_exp_env.exp = (const unsigned char *)(EXP);                       \
     greatest_exp_env.got = (const unsigned char *)(GOT);                       \
     greatest_exp_env.size = (SIZE);                                            \

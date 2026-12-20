@@ -14,7 +14,7 @@ extern "C" {
 /* GREATEST_AMALGAMATE_BEGIN */
 /**
  * @brief Unpack IEEE-754 binary32/binary64 max-exponent and non-zero-mantissa
- * flags directly from memory representation without <math.h> or x87 FCOM.
+ * flags directly from memory representation without `<math.h>` or x87 FCOM.
  * @param val Floating-point value to inspect.
  * @param out_is_max_exp Set to 1 when all exponent bits are 1, else 0.
  * @param out_has_mant Set to 1 when any mantissa bit is 1, else 0.
@@ -305,7 +305,7 @@ greatest_do_assert_str_rel(const char *haystack, const char *needle,
     size_t h_len = strlen(haystack);
     size_t n_len = strlen(needle);
     if (mode == GREATEST_STR_REL_CONTAINS) {
-      eq = (strstr(haystack, needle) != NULL);
+      eq = ((strstr)(haystack, needle) != NULL);
     } else if (mode == GREATEST_STR_REL_PREFIX) {
       eq = (n_len <= h_len && memcmp(haystack, needle, n_len) == 0);
     } else {

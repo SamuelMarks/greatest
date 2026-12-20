@@ -80,7 +80,7 @@ int mock_fprintf(FILE *stream, const char *fmt, ...) {
     static char tmp[2048];
     size_t avail = 0;
     size_t copy_len = 0;
-#if defined(_MSC_VER)
+#if defined(_MSC_VER) && _MSC_VER >= 1400
     rc = _vsnprintf_s(tmp, sizeof(tmp), _TRUNCATE, fmt, ap);
     if (rc < 0) {
       tmp[sizeof(tmp) - 1] = '\0';
@@ -104,7 +104,7 @@ int mock_fprintf(FILE *stream, const char *fmt, ...) {
       g_capture_buf[g_capture_len] = '\0';
     }
   } else {
-#if defined(_MSC_VER)
+#if defined(_MSC_VER) && _MSC_VER >= 1400
     rc = vfprintf_s(stream, fmt, ap);
 #else
     rc = vfprintf(stream, fmt, ap);
@@ -178,7 +178,7 @@ void mock_fopen_write(FILE **out_fp, const char *path) {
       return;
     }
   }
-#if defined(_MSC_VER)
+#if defined(_MSC_VER) && _MSC_VER >= 1400
   if (fopen_s(out_fp, path, "wb") != 0) {
     *out_fp = NULL;
   }
@@ -283,7 +283,13 @@ void mock_getenv_buf(const char *name, char *buf, size_t buf_sz) {
         g_mock_env[i].value != NULL) {
       size_t vlen = strlen(g_mock_env[i].value);
       if (vlen > 0U && vlen < buf_sz) {
+#if defined(_MSC_VER) && _MSC_VER >= 1400
+        if (strcpy_s(buf, buf_sz, g_mock_env[i].value) != 0) {
+          buf[0] = '\0';
+        }
+#else
         memcpy(buf, g_mock_env[i].value, vlen + 1U);
+#endif
       }
       return;
     }

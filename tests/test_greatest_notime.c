@@ -5,7 +5,7 @@
  */
 
 /* clang-format off */
-/** @brief Disable <time.h> / clock() instrumentation for this unit. */
+/** @brief Disable `<time.h>` / clock() instrumentation for this unit. */
 #define GREATEST_USE_TIME 0
 /** @brief Exercise compact 16-bit assertion string expansion paths. */
 #define GREATEST_COMPACT_ASSERT_STRINGS 1

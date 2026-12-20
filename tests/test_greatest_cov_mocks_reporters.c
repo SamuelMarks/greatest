@@ -986,7 +986,7 @@ TEST test_phase5_reporters_cli_walltime_and_locking(void) {
 /**
  * @brief Exhaustively test all 9 new portable C/C++ reporters (TAP v14,
  * SonarQube XML, Subunit v1, DejaGnu, TeamCity, GitHub Actions, CTRF JSON,
- * GoogleTest JSON, SARIF v2.1.0 JSON) and CTest <DartMeasurement> APIs.
+ * GoogleTest JSON, SARIF v2.1.0 JSON) and CTest `<DartMeasurement>` APIs.
  * @return greatest_test_res status.
  */
 TEST test_phase6_extended_reporters_and_dart(void) {
@@ -1646,8 +1646,10 @@ TEST test_phase7_env_vars_and_gtest_ide_protocol(void) {
   ASSERT_EQ(GREATEST_ERR_IO, rc);
   rc = greatest_parse_options(2, av);
   ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
-  rc = greatest_set_report_stream(NULL);
+  rc = greatest_close_report_file();
   ASSERT_EQ(GREATEST_ERR_SUCCESS, rc);
+  OPEN_REPORT_FILE("GT_02.XML", GREATEST_OUTPUT_JUNIT);
+  CLOSE_REPORT_FILE();
   remove("GT_02.XML");
 
   rc = GREATEST_MEMCPY(opt1, sizeof(opt1), "--gtest_output", 15U);
